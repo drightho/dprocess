@@ -187,7 +187,7 @@ func (s *Store) UpdateStory(id int64, p StoryPatch) (*Story, error) {
 		acceptance_criteria = COALESCE(?, acceptance_criteria),
 		assignee = COALESCE(?, assignee),
 		estimate_loc = CASE WHEN ? THEN ? ELSE estimate_loc END,
-		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+		updated_at = `+nowSQL+`
 		WHERE id = ? AND state NOT IN `+terminalStories,
 		p.Name, p.Description, p.AcceptanceCriteria, p.Assignee, p.EstimateSet, p.EstimateLOC, id)
 	if err != nil {
@@ -280,34 +280,17 @@ func (s *Store) TransitionStory(id int64, to, reason, actor string, policy Story
 		return nil, err
 	}
 
-	rows, err := tx.Query(`SELECT st.id, st.epic_id, st.name, st.state FROM story_dependencies d
-		JOIN stories st ON st.id = d.depends_on_id WHERE d.story_id = ? ORDER BY st.id`, id)
-	if err != nil {
-		return nil, err
-	}
-	c.Dependencies = []StoryRef{}
-	for rows.Next() {
-		var r StoryRef
-		if err := rows.Scan(&r.ID, &r.EpicID, &r.Name, &r.State); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		c.Dependencies = append(c.Dependencies, r)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
+	if c.Dependencies, err = queryRefs(tx, dependenciesSQL, id); err != nil {
 		return nil, err
 	}
 
 	if err := policy(c); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(`UPDATE stories SET state = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`, to, id); err != nil {
+	if err := setState(tx, "stories", id, to); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(`INSERT INTO state_history(entity_type, entity_id, from_state, to_state, reason, actor)
-		VALUES ('story', ?, ?, ?, ?, ?)`, id, c.From, to, reason, actor); err != nil {
+	if err := recordHistory(tx, "story", id, c.From, to, reason, actor); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -365,12 +348,11 @@ func (s *Store) MoveStory(id, epicID int64, actor string, policy func(MoveContex
 		tx.Rollback()
 		return s.GetStory(id)
 	}
-	if _, err := tx.Exec(`UPDATE stories SET epic_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`, epicID, id); err != nil {
+	if _, err := tx.Exec(`UPDATE stories SET epic_id = ?, updated_at = `+nowSQL+` WHERE id = ?`, epicID, id); err != nil {
 		return nil, err
 	}
 	reason := fmt.Sprintf("moved from epic %d to epic %d", c.StoryEpicID, epicID)
-	if _, err := tx.Exec(`INSERT INTO state_history(entity_type, entity_id, from_state, to_state, reason, actor)
-		VALUES ('story', ?, ?, ?, ?, ?)`, id, c.StoryState, c.StoryState, reason, actor); err != nil {
+	if err := recordHistory(tx, "story", id, c.StoryState, c.StoryState, reason, actor); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

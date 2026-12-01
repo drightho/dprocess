@@ -105,7 +105,7 @@ func (s *Store) UpdateEpic(id int64, name, description *string) (*Epic, error) {
 	res, err := s.DB.Exec(`UPDATE epics SET
 		name = COALESCE(?, name),
 		description = COALESCE(?, description),
-		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+		updated_at = `+nowSQL+`
 		WHERE id = ?`, name, description, id)
 	if err != nil {
 		return nil, err
@@ -179,21 +179,7 @@ func (s *Store) TransitionEpic(id int64, to, reason, actor string, policy EpicPo
 		return nil, err
 	}
 
-	rows, err := tx.Query(`SELECT id, epic_id, name, state FROM stories WHERE epic_id = ? ORDER BY id`, id)
-	if err != nil {
-		return nil, err
-	}
-	stories := []StoryRef{}
-	for rows.Next() {
-		var r StoryRef
-		if err := rows.Scan(&r.ID, &r.EpicID, &r.Name, &r.State); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		stories = append(stories, r)
-	}
-	err = rows.Err()
-	rows.Close()
+	stories, err := queryRefs(tx, `SELECT id, epic_id, name, state FROM stories WHERE epic_id = ? ORDER BY id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -203,11 +189,10 @@ func (s *Store) TransitionEpic(id int64, to, reason, actor string, policy EpicPo
 		return nil, err
 	}
 
-	if _, err := tx.Exec(`UPDATE epics SET state = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`, to, id); err != nil {
+	if err := setState(tx, "epics", id, to); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(`INSERT INTO state_history(entity_type, entity_id, from_state, to_state, reason, actor)
-		VALUES ('epic', ?, ?, ?, ?, ?)`, id, from, to, reason, actor); err != nil {
+	if err := recordHistory(tx, "epic", id, from, to, reason, actor); err != nil {
 		return nil, err
 	}
 
@@ -220,11 +205,10 @@ func (s *Store) TransitionEpic(id int64, to, reason, actor string, policy EpicPo
 		if !ok {
 			return nil, fmt.Errorf("epic %d: cascade targets story %d which is not in the epic", id, c.ID)
 		}
-		if _, err := tx.Exec(`UPDATE stories SET state = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`, c.To, c.ID); err != nil {
+		if err := setState(tx, "stories", c.ID, c.To); err != nil {
 			return nil, err
 		}
-		if _, err := tx.Exec(`INSERT INTO state_history(entity_type, entity_id, from_state, to_state, reason, actor)
-			VALUES ('story', ?, ?, ?, ?, ?)`, c.ID, storyFrom, c.To, c.Reason, actor); err != nil {
+		if err := recordHistory(tx, "story", c.ID, storyFrom, c.To, c.Reason, actor); err != nil {
 			return nil, err
 		}
 	}

@@ -21,7 +21,7 @@ func (s *Server) registerStories(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/stories/{id}", s.deleteStory)
 	mux.HandleFunc("POST /api/v1/stories/{id}/transition", s.transitionStory)
 	mux.HandleFunc("POST /api/v1/stories/{id}/move", s.moveStory)
-	mux.HandleFunc("GET /api/v1/stories/{id}/history", s.storyHistory)
+	mux.HandleFunc("GET /api/v1/stories/{id}/history", s.history("story", func(id int64) error { _, err := s.Store.GetStory(id); return err }))
 }
 
 // storyView adds derived fields to the stored story.
@@ -229,16 +229,8 @@ func (s *Server) deleteStory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) transitionStory(w http.ResponseWriter, r *http.Request) {
-	id, ok := idOr404(w, r, "story")
+	id, in, ok := decodeTransition(w, r, "story")
 	if !ok {
-		return
-	}
-	var in transitionInput
-	if !decode(w, r, &in) {
-		return
-	}
-	if in.To == "" {
-		writeError(w, http.StatusUnprocessableEntity, "validation failed", "to is required")
 		return
 	}
 	svc := &service.Service{Store: s.Store}
@@ -280,21 +272,4 @@ func (s *Server) moveStory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, d)
-}
-
-func (s *Server) storyHistory(w http.ResponseWriter, r *http.Request) {
-	id, ok := idOr404(w, r, "story")
-	if !ok {
-		return
-	}
-	if _, err := s.Store.GetStory(id); err != nil {
-		storeError(w, err)
-		return
-	}
-	h, err := s.Store.ListHistory("story", id)
-	if err != nil {
-		storeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, h)
 }
