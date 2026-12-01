@@ -159,14 +159,26 @@ func TestMoveStorySuccess(t *testing.T) {
 	e := newMoveEnv(t)
 	target := e.newEpic(1, "ready")
 	id := e.newStory("1", "design")
-	e.call("PUT", "/stories/"+id+"/tags/keep", "")
-	e.call("POST", "/stories/"+id+"/comments", `{"body":"hello"}`)
-	e.call("POST", "/stories/"+id+"/pull-requests", `{"github_url":"https://github.com/acme/widgets/pull/42"}`)
-	e.call("POST", "/projects/1/issues", `{"github_url":"https://github.com/acme/widgets/issues/9","story_id":`+id+`}`)
+	ok := func(what string, want int, method, path, body string) {
+		t.Helper()
+		if code, m := e.call(method, path, body); code != want {
+			t.Fatalf("setup %s: %d, want %d (%v)", what, code, want, m)
+		}
+	}
+	ok("tag", 200, "PUT", "/stories/"+id+"/tags/keep", "")
+	ok("comment", 201, "POST", "/stories/"+id+"/comments", `{"body":"hello"}`)
+	ok("pull request", 201, "POST", "/stories/"+id+"/pull-requests", `{"github_url":"https://github.com/acme/widgets/pull/42"}`)
+	ok("issue", 201, "POST", "/projects/1/issues", `{"github_url":"https://github.com/acme/widgets/issues/9","story_id":`+id+`}`)
 	dep := e.newStory("1", "draft")
-	e.call("PUT", "/stories/"+id+"/dependencies/"+dep, "")
+	ok("dependency", 200, "PUT", "/stories/"+id+"/dependencies/"+dep, "")
 
 	before, hist := e.snapshot(id)
+	if tags, _ := before["tags"].([]any); len(tags) != 1 {
+		t.Fatalf("setup: tags %v", before["tags"])
+	}
+	if deps, _ := before["depends_on"].([]any); len(deps) != 1 {
+		t.Fatalf("setup: depends_on %v", before["depends_on"])
+	}
 	time.Sleep(10 * time.Millisecond)
 	code, _, m := e.raw("POST", "/stories/"+id+"/move", `{"epic_id":`+target+`,"actor":"ann"}`)
 	if code != 200 {
@@ -177,6 +189,15 @@ func TestMoveStorySuccess(t *testing.T) {
 	}
 	if m["updated_at"] == before["updated_at"] {
 		t.Errorf("updated_at unchanged: %v", m["updated_at"])
+	}
+	if m["state"] != "design" {
+		t.Errorf("state %v, want design", m["state"])
+	}
+	if tags, _ := m["tags"].([]any); len(tags) != 1 || tags[0] != "keep" {
+		t.Errorf("tags: %v", m["tags"])
+	}
+	if deps, _ := m["depends_on"].([]any); len(deps) != 1 {
+		t.Errorf("depends_on: %v", m["depends_on"])
 	}
 	if _, ok := m["warnings"]; !ok {
 		t.Errorf("no warnings in view: %v", m)
@@ -375,13 +396,15 @@ func TestMoveFrozenStoryToOtherEpicConflicts(t *testing.T) {
 // AC 11.
 func TestMoveToClosedEpicConflicts(t *testing.T) {
 	e := newMoveEnv(t)
-	id := e.newStory("1", "draft")
-	for _, state := range []string{"finished", "cancelled"} {
-		epic := e.newEpic(1, state)
-		before, hist := e.snapshot(id)
-		code, ct, m := e.raw("POST", "/stories/"+id+"/move", `{"epic_id":`+epic+`}`)
-		wantProblem(t, code, ct, m, 409)
-		e.wantUnchanged(id, before, hist)
+	for _, storyState := range []string{"draft", "design"} {
+		id := e.newStory("1", storyState)
+		for _, state := range []string{"finished", "cancelled"} {
+			epic := e.newEpic(1, state)
+			before, hist := e.snapshot(id)
+			code, ct, m := e.raw("POST", "/stories/"+id+"/move", `{"epic_id":`+epic+`}`)
+			wantProblem(t, code, ct, m, 409)
+			e.wantUnchanged(id, before, hist)
+		}
 	}
 }
 
