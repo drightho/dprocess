@@ -110,9 +110,12 @@ func (s *Store) RemoveDependency(storyID, dependsOnID int64) error {
 
 // ListDependencies returns the stories that storyID depends on.
 func (s *Store) ListDependencies(storyID int64) ([]StoryRef, error) {
-	return s.refs(`SELECT st.id, st.epic_id, st.name, st.state FROM story_dependencies d
-		JOIN stories st ON st.id = d.depends_on_id WHERE d.story_id = ? ORDER BY st.id`, storyID)
+	return s.refs(dependenciesSQL, storyID)
 }
+
+// dependenciesSQL selects the stories a given story depends on.
+const dependenciesSQL = `SELECT st.id, st.epic_id, st.name, st.state FROM story_dependencies d
+	JOIN stories st ON st.id = d.depends_on_id WHERE d.story_id = ? ORDER BY st.id`
 
 // ListDependents returns the stories that depend on storyID.
 func (s *Store) ListDependents(storyID int64) ([]StoryRef, error) {
@@ -121,7 +124,18 @@ func (s *Store) ListDependents(storyID int64) ([]StoryRef, error) {
 }
 
 func (s *Store) refs(q string, id int64) ([]StoryRef, error) {
-	rows, err := s.DB.Query(q, id)
+	return queryRefs(s.DB, q, id)
+}
+
+// querier is the read side shared by *sql.DB and *sql.Tx.
+type querier interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
+// queryRefs runs a query selecting (id, epic_id, name, state) and returns
+// the rows as StoryRefs. It works on the database or inside a transaction.
+func queryRefs(db querier, q string, args ...any) ([]StoryRef, error) {
+	rows, err := db.Query(q, args...)
 	if err != nil {
 		return nil, err
 	}

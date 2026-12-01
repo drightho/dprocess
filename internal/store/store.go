@@ -54,6 +54,24 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
+// nowSQL is the SQL expression for the current UTC time in the format used by
+// every created_at/updated_at column.
+const nowSQL = `strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+
+// recordHistory appends a state_history row for an epic or story inside tx.
+func recordHistory(tx *sql.Tx, entityType string, id int64, from, to, reason, actor string) error {
+	_, err := tx.Exec(`INSERT INTO state_history(entity_type, entity_id, from_state, to_state, reason, actor)
+		VALUES (?, ?, ?, ?, ?, ?)`, entityType, id, from, to, reason, actor)
+	return err
+}
+
+// setState writes a new state (and updated_at) to an epic or story row inside
+// tx. table is a fixed name chosen by the callers, never user input.
+func setState(tx *sql.Tx, table string, id int64, to string) error {
+	_, err := tx.Exec(`UPDATE `+table+` SET state = ?, updated_at = `+nowSQL+` WHERE id = ?`, to, id)
+	return err
+}
+
 // Close closes the database.
 func (s *Store) Close() error { return s.DB.Close() }
 
@@ -62,7 +80,7 @@ func (s *Store) Close() error { return s.DB.Close() }
 func (s *Store) migrate() error {
 	if _, err := s.DB.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
 		version TEXT PRIMARY KEY,
-		applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`); err != nil {
+		applied_at TEXT NOT NULL DEFAULT (` + nowSQL + `))`); err != nil {
 		return fmt.Errorf("create schema_migrations: %w", err)
 	}
 	entries, err := fs.ReadDir(migrationFS, "migrations")

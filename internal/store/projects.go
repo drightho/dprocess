@@ -82,7 +82,7 @@ func (s *Store) UpdateProject(id int64, name, description, githubRepoURL *string
 		name = COALESCE(?, name),
 		description = COALESCE(?, description),
 		github_repo_url = CASE WHEN ? THEN NULLIF(?, '') ELSE github_repo_url END,
-		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+		updated_at = `+nowSQL+`
 		WHERE id = ?`, name, description, githubRepoURL != nil, deref0(githubRepoURL), id)
 	if err != nil {
 		return nil, err

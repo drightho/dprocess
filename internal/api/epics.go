@@ -17,7 +17,7 @@ func (s *Server) registerEpics(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/v1/epics/{id}", s.updateEpic)
 	mux.HandleFunc("DELETE /api/v1/epics/{id}", s.deleteEpic)
 	mux.HandleFunc("POST /api/v1/epics/{id}/transition", s.transitionEpic)
-	mux.HandleFunc("GET /api/v1/epics/{id}/history", s.epicHistory)
+	mux.HandleFunc("GET /api/v1/epics/{id}/history", s.history("epic", func(id int64) error { _, err := s.Store.GetEpic(id); return err }))
 }
 
 // epicView adds the legal next states to the stored epic.
@@ -146,17 +146,45 @@ type transitionInput struct {
 	Actor  string `json:"actor"`
 }
 
-func (s *Server) transitionEpic(w http.ResponseWriter, r *http.Request) {
-	id, ok := idOr404(w, r, "epic")
-	if !ok {
-		return
-	}
+// decodeTransition reads the id of the named entity from the path and the
+// transition body, answering 404/400/422 itself when either is invalid.
+func decodeTransition(w http.ResponseWriter, r *http.Request, what string) (int64, transitionInput, bool) {
 	var in transitionInput
-	if !decode(w, r, &in) {
-		return
+	id, ok := idOr404(w, r, what)
+	if !ok || !decode(w, r, &in) {
+		return 0, in, false
 	}
 	if in.To == "" {
 		writeError(w, http.StatusUnprocessableEntity, "validation failed", "to is required")
+		return 0, in, false
+	}
+	return id, in, true
+}
+
+// history serves the state history of an epic or story: 404 when the entity
+// does not exist, otherwise its recorded state changes.
+func (s *Server) history(what string, exists func(int64) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := idOr404(w, r, what)
+		if !ok {
+			return
+		}
+		if err := exists(id); err != nil {
+			storeError(w, err)
+			return
+		}
+		h, err := s.Store.ListHistory(what, id)
+		if err != nil {
+			storeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, h)
+	}
+}
+
+func (s *Server) transitionEpic(w http.ResponseWriter, r *http.Request) {
+	id, in, ok := decodeTransition(w, r, "epic")
+	if !ok {
 		return
 	}
 	svc := &service.Service{Store: s.Store}
@@ -166,21 +194,4 @@ func (s *Server) transitionEpic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, viewEpic(e))
-}
-
-func (s *Server) epicHistory(w http.ResponseWriter, r *http.Request) {
-	id, ok := idOr404(w, r, "epic")
-	if !ok {
-		return
-	}
-	if _, err := s.Store.GetEpic(id); err != nil {
-		storeError(w, err)
-		return
-	}
-	h, err := s.Store.ListHistory("epic", id)
-	if err != nil {
-		storeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, h)
 }
