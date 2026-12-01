@@ -20,6 +20,7 @@ func (s *Server) registerStories(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/v1/stories/{id}", s.updateStory)
 	mux.HandleFunc("DELETE /api/v1/stories/{id}", s.deleteStory)
 	mux.HandleFunc("POST /api/v1/stories/{id}/transition", s.transitionStory)
+	mux.HandleFunc("POST /api/v1/stories/{id}/move", s.moveStory)
 	mux.HandleFunc("GET /api/v1/stories/{id}/history", s.storyHistory)
 }
 
@@ -247,6 +248,38 @@ func (s *Server) transitionStory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, viewStory(st))
+}
+
+type moveInput struct {
+	EpicID *int64 `json:"epic_id"`
+	Actor  string `json:"actor"`
+}
+
+func (s *Server) moveStory(w http.ResponseWriter, r *http.Request) {
+	id, ok := idOr404(w, r, "story")
+	if !ok {
+		return
+	}
+	var in moveInput
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.EpicID == nil || *in.EpicID <= 0 {
+		writeError(w, http.StatusUnprocessableEntity, "validation failed", "epic_id is required and must be a positive integer")
+		return
+	}
+	svc := &service.Service{Store: s.Store}
+	st, err := svc.MoveStory(id, *in.EpicID, in.Actor)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	d, err := s.detailStory(st)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
 }
 
 func (s *Server) storyHistory(w http.ResponseWriter, r *http.Request) {

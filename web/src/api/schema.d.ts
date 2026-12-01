@@ -303,6 +303,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stories/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a story to another epic
+         * @description Moves the story to another epic of the same project (422 otherwise; a missing, null or non-positive epic_id is also 422). The story's state and everything else about it stay as they are; one state_history row is written with the same from and to state and the reason "moved from epic N to epic M". Moving a story to its current epic changes nothing (200, no history row), even when the story is finished or cancelled. Otherwise a finished or cancelled story cannot move (409), a finished or cancelled target epic accepts no stories (409), and the target epic's state must allow the story's state (409): a draft story accepts draft, review and ready epics, a story in review accepts review and ready epics, and a story in design, implementation, ready_for_testing, testing or pr_review accepts ready epics only.
+         */
+        post: operations["moveStory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stories/{id}/history": {
         parameters: {
             query?: never;
@@ -570,6 +592,11 @@ export interface components {
         StoryTransitionRequest: {
             to: components["schemas"]["StoryState"];
             reason?: string;
+            actor?: string;
+        };
+        StoryMoveRequest: {
+            /** Format: int64 */
+            epic_id: number;
             actor?: string;
         };
         HistoryEntry: {
@@ -1451,6 +1478,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Story"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    moveStory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoryMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description The story in its new epic */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryDetail"];
                 };
             };
             400: components["responses"]["BadRequest"];

@@ -108,7 +108,7 @@ Issues accept only URLs of the form `https://github.com/{owner}/{repo}/issues/{n
 
 `GET /stories/{id}`, the dependency `PUT` and the tag `PUT` return `depends_on`, `dependents` and linked `issues` lists (dependency entries have id, epic_id, name, state). A dependency must connect two different stories of the same project (422 otherwise) and must not create a cycle, direct or transitive (409).
 
-An `estimate_loc` above 400 is accepted, and the story response then carries `"warnings": ["estimate_exceeds_400_loc"]`. A story's epic cannot be changed after creation, and deleting a story that other stories depend on returns 409.
+An `estimate_loc` above 400 is accepted, and the story response then carries `"warnings": ["estimate_exceeds_400_loc"]`. `POST /stories/{id}/move` with `{"epic_id": N, "actor": "optional"}` moves a story to another epic of the same project (422 for another project, a missing, null or non-positive `epic_id`) and returns the full story as `GET /stories/{id}` does (dependencies, issues and pull requests included, plus `warnings` and `allowed_transitions`). The story's state and everything else stay as they are; one `state_history` row is written with the same `from_state` and `to_state` and the reason `moved from epic <old> to epic <new>`. Moving a story to its current epic is a no-op (200, no history row, even for a finished or cancelled story). Otherwise a `finished` or `cancelled` story cannot move (409), a `finished` or `cancelled` target epic refuses it (409), and the target epic's state must allow the story's state (409): a `draft` story accepts `draft`, `review` and `ready` epics, a story in `review` accepts `review` and `ready`, and a story in `design`, `implementation`, `ready_for_testing`, `testing` or `pr_review` accepts `ready` only. Deleting a story that other stories depend on returns 409.
 
 An epic's or story's state cannot be changed with PATCH, only through `transition`. An illegal transition returns 409 and an unknown state returns 422.
 
@@ -116,7 +116,7 @@ An epic's or story's state cannot be changed with PATCH, only through `transitio
 
 - To finish, every story must be `finished` or `cancelled` and at least one must be `finished` (409 otherwise; the message names the blocking stories).
 - Cancelling an epic cancels all of its stories that are not already `finished` or `cancelled`, in the same transaction. Each cancelled story gets a history entry with the reason `epic N cancelled: ...`. Finished stories stay finished.
-- A `finished` or `cancelled` epic accepts no new stories (409).
+- A `finished` or `cancelled` epic accepts no new stories (409), and no story can be moved into it (409).
 
 **Story rules:** a story starts in `draft` and normally moves forward: `draft`, `review`, `design`, `implementation`, `ready_for_testing`, `testing`, `pr_review`, `finished`. It can also step back from `implementation` to `design`, from `ready_for_testing` to `implementation` or `design`, from `testing` to `implementation` or `design`, and from `pr_review` to `design` (the pull request review failed). It can be `cancelled` from any state except `finished`; `finished` and `cancelled` are final. Two rules involve other records (both answer 409 with an explanatory message):
 

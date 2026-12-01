@@ -521,6 +521,42 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
 
+  /stories/{id}/move:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Stories]
+      operationId: moveStory
+      summary: Move a story to another epic
+      description: >
+        Moves the story to another epic of the same project (422 otherwise;
+        a missing, null or non-positive epic_id is also 422). The story's
+        state and everything else about it stay as they are; one state_history
+        row is written with the same from and to state and the reason
+        "moved from epic N to epic M". Moving a story to its current epic
+        changes nothing (200, no history row), even when the story is
+        finished or cancelled. Otherwise a finished or cancelled story cannot
+        move (409), a finished or cancelled target epic accepts no stories
+        (409), and the target epic's state must allow the story's state (409):
+        a draft story accepts draft, review and ready epics, a story in review
+        accepts review and ready epics, and a story in design, implementation,
+        ready_for_testing, testing or pr_review accepts ready epics only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StoryMoveRequest" }
+      responses:
+        "200":
+          description: The story in its new epic
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoryDetail" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
   /stories/{id}/history:
     parameters:
       - $ref: "#/components/parameters/Id"
@@ -941,6 +977,14 @@ components:
       properties:
         to: { $ref: "#/components/schemas/StoryState" }
         reason: { type: string }
+        actor: { type: string }
+
+    StoryMoveRequest:
+      type: object
+      additionalProperties: false
+      required: [epic_id]
+      properties:
+        epic_id: { type: integer, format: int64, minimum: 1 }
         actor: { type: string }
 
     HistoryEntry:

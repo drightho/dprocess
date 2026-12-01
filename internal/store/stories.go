@@ -315,3 +315,66 @@ func (s *Store) TransitionStory(id int64, to, reason, actor string, policy Story
 	}
 	return s.GetStory(id)
 }
+
+// MoveContext is what a story move policy may base its decision on. It is
+// read inside the transaction that applies the move.
+type MoveContext struct {
+	StoryState      string // current state of the story
+	StoryEpicID     int64  // the story's current epic
+	StoryProjectID  int64
+	TargetEpicID    int64
+	TargetProjectID int64
+	TargetEpicState string
+}
+
+// MoveStory moves a story to another epic. policy is consulted inside the
+// transaction; it returns noop=true when nothing has to change (the story is
+// returned as it is, nothing is written) or an error to veto the move. A
+// move updates the story and writes a state_history row (from and to state
+// are the story's current state) in the same transaction.
+func (s *Store) MoveStory(id, epicID int64, actor string, policy func(MoveContext) (bool, error)) (*Story, error) {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	c := MoveContext{TargetEpicID: epicID}
+	err = tx.QueryRow(`SELECT state, epic_id, project_id FROM stories WHERE id = ?`, id).
+		Scan(&c.StoryState, &c.StoryEpicID, &c.StoryProjectID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("story %d: %w", id, ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	err = tx.QueryRow(`SELECT project_id, state FROM epics WHERE id = ?`, epicID).
+		Scan(&c.TargetProjectID, &c.TargetEpicState)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("epic %d: %w", epicID, ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	noop, err := policy(c)
+	if err != nil {
+		return nil, err
+	}
+	if noop {
+		tx.Rollback()
+		return s.GetStory(id)
+	}
+	if _, err := tx.Exec(`UPDATE stories SET epic_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`, epicID, id); err != nil {
+		return nil, err
+	}
+	reason := fmt.Sprintf("moved from epic %d to epic %d", c.StoryEpicID, epicID)
+	if _, err := tx.Exec(`INSERT INTO state_history(entity_type, entity_id, from_state, to_state, reason, actor)
+		VALUES ('story', ?, ?, ?, ?, ?)`, id, c.StoryState, c.StoryState, reason, actor); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return s.GetStory(id)
+}
