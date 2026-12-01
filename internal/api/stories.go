@@ -274,7 +274,12 @@ func (s *Server) moveStory(w http.ResponseWriter, r *http.Request) {
 		storeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, viewStory(st))
+	d, err := s.detailStory(st)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
 }
 
 func (s *Server) storyHistory(w http.ResponseWriter, r *http.Request) {

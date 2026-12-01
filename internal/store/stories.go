@@ -343,7 +343,7 @@ func (s *Store) MoveStory(id, epicID int64, actor string, policy func(MoveContex
 	err = tx.QueryRow(`SELECT state, epic_id, project_id FROM stories WHERE id = ?`, id).
 		Scan(&c.StoryState, &c.StoryEpicID, &c.StoryProjectID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("story %d: %w", id, ErrNotFound)
 	}
 	if err != nil {
 		return nil, err
@@ -351,7 +351,7 @@ func (s *Store) MoveStory(id, epicID int64, actor string, policy func(MoveContex
 	err = tx.QueryRow(`SELECT project_id, state FROM epics WHERE id = ?`, epicID).
 		Scan(&c.TargetProjectID, &c.TargetEpicState)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("epic %d: %w", epicID, ErrNotFound)
 	}
 	if err != nil {
 		return nil, err

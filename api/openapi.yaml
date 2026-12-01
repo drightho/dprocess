@@ -551,7 +551,7 @@ paths:
           description: The story in its new epic
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Story" }
+              schema: { $ref: "#/components/schemas/StoryDetail" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
