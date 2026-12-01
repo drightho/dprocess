@@ -70,3 +70,52 @@ func StoryTransitionCheck(to string, c store.StoryContext) error {
 	}
 	return nil
 }
+
+// MoveStory moves a story to another epic, enforcing the move rules (see
+// StoryMoveCheck) atomically with the change.
+func (s *Service) MoveStory(id, epicID int64, actor string) (*store.Story, error) {
+	return s.Store.MoveStory(id, epicID, actor, StoryMoveCheck)
+}
+
+// StoryMoveCheck applies the story move rules; the first failing rule decides:
+//
+//   - the target epic must belong to the story's project (store.ErrCrossProject);
+//   - moving to the story's current epic is a no-op (noop=true, even for a
+//     finished or cancelled story);
+//   - a finished or cancelled story cannot move (store.ErrStoryLocked);
+//   - a finished or cancelled target epic accepts no stories (store.ErrEpicClosed);
+//   - the target epic's state must allow the story's state: a draft story
+//     accepts draft, review and ready epics, a review story review and ready,
+//     and every later state ready only (wraps ErrTransitionBlocked).
+func StoryMoveCheck(c store.MoveContext) (noop bool, err error) {
+	if c.TargetProjectID != c.StoryProjectID {
+		return false, fmt.Errorf("epic %d belongs to another project than the story: %w", c.TargetEpicID, store.ErrCrossProject)
+	}
+	if c.TargetEpicID == c.StoryEpicID {
+		return true, nil
+	}
+	if c.StoryState == "finished" || c.StoryState == "cancelled" {
+		return false, fmt.Errorf("story is %s: %w", c.StoryState, store.ErrStoryLocked)
+	}
+	if c.TargetEpicState == "finished" || c.TargetEpicState == "cancelled" {
+		return false, fmt.Errorf("epic %d is %s: %w", c.TargetEpicID, c.TargetEpicState, store.ErrEpicClosed)
+	}
+	switch c.StoryState {
+	case "draft":
+		if c.TargetEpicState != "draft" && c.TargetEpicState != "review" && c.TargetEpicState != "ready" {
+			return false, fmt.Errorf("%w: a draft story can move only to an epic that is draft, review or ready (epic is %s)",
+				ErrTransitionBlocked, c.TargetEpicState)
+		}
+	case "review":
+		if c.TargetEpicState != "review" && c.TargetEpicState != "ready" {
+			return false, fmt.Errorf("%w: a story in review can move only to an epic that is review or ready (epic is %s)",
+				ErrTransitionBlocked, c.TargetEpicState)
+		}
+	default:
+		if c.TargetEpicState != "ready" {
+			return false, fmt.Errorf("%w: a story in %s can move only to an epic that is ready (epic is %s)",
+				ErrTransitionBlocked, c.StoryState, c.TargetEpicState)
+		}
+	}
+	return false, nil
+}
