@@ -27,7 +27,7 @@ The files of this skill live in `${CLAUDE_SKILL_DIR}`. If the path below still s
 ```sh
 DP="python3 ${CLAUDE_SKILL_DIR}/scripts/dpreview.py"
 $DP show 27                                   # fields, epic, dependencies
-$DP update 27 --description @/tmp/d.md --acceptance-criteria @/tmp/ac.md   # draft only; "@file" reads a file
+$DP update 27 --description @/tmp/d.md --acceptance-criteria @/tmp/ac.md --estimate-loc N   # draft only; "@file" reads a file
 $DP move-to-review 27 --reason "..."          # draft -> review
 ```
 
@@ -65,11 +65,16 @@ edit the database file.
      settle them, leave the story in `draft` and report the open points. Do not paper over a gap.
 5. **Update the story.** Tell the interviewee to write the outcome to the server: improve the description (scope,
    out of scope, decisions taken in the discussion), rewrite the acceptance criteria as testable statements, correct
-   the estimate if the discussion changed it, and keep the name unless it is misleading. It should not drop
-   information already in the story, and it must not invent requirements that nobody confirmed. Then it moves the story:
+   the estimate if the discussion changed it, and keep the name unless it is misleading. Whether or not the discussion
+   changed it, the interviewee must also set the story's structured estimate field in the same update:
+   `$DP update ID --description @d.md --acceptance-criteria @ac.md --estimate-loc N`, where N is the
+   implementation-lines estimate the reviewed story implies (the number in the description's Estimate section). The
+   server record shows the field, not the prose, and a finished story can never be modified again (409), so the field
+   must be set while the story is still `draft`. It should not drop information already in the story, and it must not
+   invent requirements that nobody confirmed. Then it moves the story:
    `$DP move-to-review ID --reason "Reviewed: <one line>"`. It reports what changed.
    If the server refuses the move (the epic must be `review` or `ready` for a story to enter `review`), the
    story stays `draft` with its improved text. Report the server's message; never move the epic yourself.
-6. **Verify and report.** Run `$DP show ID` yourself and confirm the text is saved and the state is what you
-   expect. Report briefly: the number of rounds, the main questions and what was decided, what changed in the story,
+6. **Verify and report.** Run `$DP show ID` yourself and confirm the text and the estimate are saved and the state is
+   what you expect. Report briefly: the number of rounds, the main questions and what was decided, what changed in the story,
    its new state, and anything left open for the user.
