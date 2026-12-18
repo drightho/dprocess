@@ -137,7 +137,8 @@ class Shared(Base):
     def test_find(self):
         story, _ = story_in("draft")
         suffix = story["name"].split()[-1]
-        out = self.ok("find", suffix.upper())
+        out = self.ok("find", story["name"].upper())  # the name starts with a capital: upper() always differs
+        self.assertEqual(len(out.splitlines()), 1, out)
         self.assertIn(f"#{story['id']}", out)
         self.assertIn(story["name"], out)
         self.assertEqual(self.ok("find", "zz-no-such-story-" + suffix).strip(), "no story matches")
