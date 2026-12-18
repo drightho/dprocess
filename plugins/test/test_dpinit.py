@@ -75,10 +75,15 @@ class DpinitTest(ServerCase):
         self.assertIn("OK", r.stdout)
 
     def test_check_ok_changes_no_file(self):
+        def tree():
+            return sorted(os.path.join(d, n) for d, ds, fs in os.walk(self.tmp) for n in ds + fs)
+
+        before = tree()
         r = self.init("check", self.url, url=None)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("OK", r.stdout)
-        self.assertEqual(os.listdir(self.tmp), [])
+        self.assertFalse(os.path.exists(self.config))
+        self.assertEqual(tree(), before)
 
     def test_set_saves(self):
         r = self.init("set", self.url, url=None)
@@ -170,8 +175,11 @@ class DpinitTest(ServerCase):
 
     # AC 11
     def test_dprocess_config_decides(self):
+        # Intent: DPROCESS_CONFIG beats XDG_CONFIG_HOME, which is set (to a path under tmp) by default.
+        xdg = os.path.join(self.tmp, "xdgdir")
         other = os.path.join(self.tmp, "elsewhere", "c.json")
-        self.assertEqual(self.init("set", self.url, url=None, config=other).returncode, 0)
+        self.assertEqual(self.init("set", self.url, url=None, config=other, xdg=xdg).returncode, 0)
+        self.assertFalse(os.path.exists(xdg))
         with open(other) as f:
             self.assertEqual(json.load(f), {"url": self.url})
         self.assertFalse(os.path.exists(self.config))

@@ -61,6 +61,8 @@ class DocsTest(unittest.TestCase):
     def test_claude_md_skills_requires_tests(self):
         s = self.section(read("CLAUDE.md"), "Skills")
         self.assertIn("plugins/test", s)
+        self.assertRegex(s, r"(?i)helper")
+        self.assertRegex(s, r"(?i)\btests?\b")
 
 
 class LayoutTest(unittest.TestCase):
