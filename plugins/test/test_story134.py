@@ -3,6 +3,7 @@
 Run: python3 -m unittest discover plugins/test
 Starts a real DProcess server (built from this checkout) on a temp SQLite file.
 """
+import ast
 import json
 import os
 import re
@@ -33,8 +34,7 @@ def read(path):
 
 
 def docstring(path):
-    m = re.match(r'(?:#!.*\n)?\s*"""(.*?)"""', read(path), re.S)
-    return m.group(1) if m else ""
+    return ast.get_docstring(ast.parse(read(path))) or ""
 
 
 class ServerCase(unittest.TestCase):
