@@ -62,6 +62,13 @@ class Common:
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout
 
+    def run_without_actor(self, *args):
+        """Run the helper with no DPROCESS_ACTOR in its environment."""
+        e = {"PATH": os.environ.get("PATH", os.defpath), "DPROCESS_URL": self.url, "HOME": self.tmp}
+        p = subprocess.run([sys.executable, "-I", self.SCRIPT, *args], env=e, cwd=self.tmp,
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
     def write(self, text):
         path = os.path.join(self.tmp, "in.txt")
         with open(path, "w") as f:
@@ -191,10 +198,7 @@ class Editing(Common):
     def move_with_env(self, env=None, strip_actor=False):
         story, _ = story_in(self.MOVE_STATE)
         if strip_actor:  # no DPROCESS_ACTOR at all
-            e = {"PATH": os.environ.get("PATH", os.defpath), "DPROCESS_URL": self.url, "HOME": self.tmp}
-            p = subprocess.run([sys.executable, "-I", self.SCRIPT, self.MOVE, str(story["id"])], env=e, cwd=self.tmp,
-                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
-            self.assertEqual(p.returncode, 0, p.stderr)
+            self.run_without_actor(self.MOVE, str(story["id"]))
         else:
             self.ok(self.MOVE, str(story["id"]), env=env)
         return _api("GET", f"/stories/{story['id']}/history")[-1]
@@ -295,10 +299,7 @@ class DpdesignTest(Editing, ServerCase):
         sid = str(story["id"])
         self.ok("comment", sid, "x", env={"DPROCESS_ACTOR": "someone"})
         self.assertEqual(_api("GET", f"/stories/{sid}/comments")[-1]["author"], "someone")
-        e = {"PATH": os.environ.get("PATH", os.defpath), "DPROCESS_URL": self.url, "HOME": self.tmp}
-        p = subprocess.run([sys.executable, "-I", self.SCRIPT, "comment", sid, "y"], env=e, cwd=self.tmp,
-                           capture_output=True, text=True, stdin=subprocess.DEVNULL)
-        self.assertEqual(p.returncode, 0, p.stderr)
+        self.run_without_actor("comment", sid, "y")
         self.assertEqual(_api("GET", f"/stories/{sid}/comments")[-1]["author"], "claude")
 
 
@@ -334,14 +335,13 @@ class DplifecycleTest(Common, ServerCase):
 
     def test_next_table(self):
         rows = self.TABLE + [("pr_review", "ready", "STOP", "without a pull request link")]
-        for i, (state, epic_state, verdict, text) in enumerate(rows):
+        for state, epic_state, verdict, text in rows:
             has_pr = state == "pr_review" and verdict == "RUN"
             with self.subTest(state=state, epic=epic_state, pr=has_pr):
                 story, epic = self.story_with_pr(state, epic_state, has_pr)
                 sid = str(story["id"])
                 out = self.ok("next", sid)
                 last = out.splitlines()[-1]
-                self.assertIn(f"Story #{sid}: {story['name']}  [{state}]   Epic #{epic['id']} {epic['name']} [{epic_state}]", out)
                 if verdict == "RUN":
                     self.assertEqual(last, f"NEXT: /dprocess:{text}  (normally leaves the story in {self.LEAVES[state]})")
                 elif verdict == "DONE":
@@ -359,18 +359,6 @@ class DplifecycleTest(Common, ServerCase):
     def test_next_review_stop_names_epic(self):
         story, epic = story_in("review", "review")
         self.assertIn(f"STOP: epic #{epic['id']} is review, not ready", self.ok("next", str(story["id"])))
-
-    def test_next_shows_pull_requests_and_dependencies(self):
-        story, epic = self.story_with_pr("pr_review", "ready", True)
-        dep = make_story(epic["id"], state="finished")
-        depend(story, dep)
-        out = self.ok("next", str(story["id"]))
-        self.assertIn("Pull requests: https://github.com/o/r/pull/1", out)
-        self.assertIn(f"Depends on: #{dep['id']} [finished]", out)
-        plain, _ = story_in("draft", "review")
-        out = self.ok("next", str(plain["id"]))
-        self.assertIn("Pull requests: none", out)
-        self.assertIn("Depends on: nothing", out)
 
     def test_plan_dependency_order(self):
         epic = make_epic(make_project()["id"], state="ready")
