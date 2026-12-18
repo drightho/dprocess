@@ -88,13 +88,13 @@ the database file. The roles may also read other stories and epics through the R
    clarifications, out of scope), acceptance criteria that match what the tests check, and the estimate if the
    design changed it. It keeps what is already there unless the discussion replaced it and invents nothing nobody
    confirmed. The dev reports what changed; the story's text and the tests must now say the same thing.
-7. **Review the tests.** You do not run the tests yourself: the tester has run them (step 3). If the tester
+7. **Review the tests.** Running the tests is the tester's job, not yours: it has run them (step 3). If the tester
    reports a test that does not build or typecheck, or fails for another reason (compile error, missing fixture,
    unrelated failure), send it back to the tester before the review. Then ask the dev and the req engineer to review
    the test code (`git diff master...HEAD`) and the updated story (`$DP show ID`): the dev for feasibility and conventions, the req engineer for whether both
    match the customer's intent and cover every acceptance criterion. They also check the commands and the failure
-   result the tester reported. Every new test must fail on an assertion about the missing feature. The only
-   exception is a guard: a new test that already passes without the feature is allowed when the tester names it as
+   result the tester reported. Every other test, that is all new tests except a named guard, must fail on an
+   assertion about the missing feature. The only exception is a guard: a new test that already passes without the feature is allowed when the tester names it as
    `passes now (guard)`, and the guards are confirmed by the dev and the req engineer in their review. Relay their findings to the tester, let it
    fix them, and repeat the review. Each of them replies `APPROVED` or `CHANGES:` with a list. This ends only when
    **all three** (tester included) say they are fine with the tests. Stop after 5 review rounds that do not
