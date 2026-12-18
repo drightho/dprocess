@@ -2,6 +2,7 @@
 """Talk to a DProcess server about a story in pull request review (helper for the dprocess plugin's review-pr skill).
 
   dprpreview.py show ID [--json]        story detail plus a preflight check (can its PR be reviewed now?)
+  dprpreview.py can-finish ID           can the story move to finished now? (the finish gate: state, epic, dependencies)
   dprpreview.py move ID STATE [--reason R]
                                         move the story to STATE (the server enforces the rules)
   dprpreview.py comment ID TEXT         add a comment to the story (TEXT or @file): review result, findings
@@ -12,8 +13,8 @@ The server is the one saved by the init skill (see server_url), unless DPROCESS_
 neither it is http://127.0.0.1:8080. Moves and comments are recorded with the actor "claude"
 unless DPROCESS_ACTOR is set. Only the standard library is used.
 
-The preflight in `show` is advice that mirrors the workflow rules; the server is the
-authority and refuses anything the rules do not allow, with an explanation.
+The preflight in `show` and the checks in `can-finish` are advice that mirror the workflow rules; the server
+is the authority and refuses anything the rules do not allow, with an explanation.
 """
 import argparse
 import json
@@ -131,6 +132,35 @@ def cmd_show(args):
         print("\nResult: ready.")
 
 
+def cmd_can_finish(args):
+    """Whether the story's move to finished can succeed now, one line per condition; every condition is checked."""
+    s = call("GET", f"/stories/{args.id}")
+    epic = call("GET", f"/epics/{s['epic_id']}")
+    checks = []
+    if s["state"] == "pr_review":
+        checks.append(("OK", "the story is in pr_review: it can move to finished"))
+    else:
+        checks.append(("BLOCK", f"the story is in {s['state']}, not pr_review: only a story in pr_review can move to finished"))
+    if epic["state"] == "ready":
+        checks.append(("OK", "the epic is ready"))
+    else:
+        checks.append(("BLOCK", f"the epic is {epic['state']}, not ready: a story can move to finished only while its epic is ready"))
+    open_deps = [d for d in s["depends_on"] if d["state"] != "finished"]
+    if not s["depends_on"]:
+        checks.append(("OK", "the story has no dependencies"))
+    elif not open_deps:
+        checks.append(("OK", "every story it depends on is finished"))
+    else:
+        checks.append(("BLOCK", "not every story it depends on is finished: " + ", ".join(story_ref(d) for d in open_deps)))
+    print(f"Can story #{s['id']} move to finished?")
+    for kind, text in checks:
+        print(f"  {kind:5} {text}")
+    if any(k == "BLOCK" for k, _ in checks):
+        print("\nResult: BLOCKED - the story cannot finish yet; fix the conditions above first.")
+        sys.exit(1)
+    print("\nResult: yes, the story can finish (move it to finished after the merge).")
+
+
 def cmd_move(args):
     body = {"to": args.state, "actor": ACTOR}
     if args.reason:
@@ -179,6 +209,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("show"); a.add_argument("id", type=int); a.add_argument("--json", action="store_true"); a.set_defaults(fn=cmd_show)
+    a = sub.add_parser("can-finish"); a.add_argument("id", type=int); a.set_defaults(fn=cmd_can_finish)
     a = sub.add_parser("move"); a.add_argument("id", type=int); a.add_argument("state"); a.add_argument("--reason"); a.set_defaults(fn=cmd_move)
     a = sub.add_parser("comment"); a.add_argument("id", type=int); a.add_argument("text"); a.set_defaults(fn=cmd_comment)
     a = sub.add_parser("history"); a.add_argument("id", type=int); a.set_defaults(fn=cmd_history)
