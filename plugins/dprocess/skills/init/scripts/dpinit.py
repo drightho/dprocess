@@ -7,7 +7,7 @@
 
 The URL is saved in a small JSON file outside the plugin (a plugin's own folder is replaced on update):
 $DPROCESS_CONFIG, else $XDG_CONFIG_HOME/dprocess/config.json, else ~/.config/dprocess/config.json.
-The skills' helper (dpstory.py) reads the same file. The environment variable DPROCESS_URL, if set,
+Every skill's helper reads the same file. The environment variable DPROCESS_URL, if set,
 still wins over the file. Only the standard library is used.
 """
 import json

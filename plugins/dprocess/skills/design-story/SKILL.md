@@ -16,7 +16,7 @@ subagents do the work, you (the parent) orchestrate and relay messages, and the 
 | **Req engineer** | `general-purpose`, no `model` override (same configuration as you) | `high` | Customer voice: answers questions about the requirements from what it knows of the project, reviews the tests |
 
 All three can use the DProcess server through the helper below. The story id comes from the user's message
-(or `$ARGUMENTS`); if they gave a name, find it first (`dpstory.py find` of the implement-story skill) or ask.
+(or `$ARGUMENTS`); if they gave a name, resolve it with `$DP find "..."` (below; ask the user if several stories match).
 
 ## The helper
 
@@ -25,6 +25,7 @@ The files of this skill live in `${CLAUDE_SKILL_DIR}`. If the path below still s
 
 ```sh
 DP="python3 ${CLAUDE_SKILL_DIR}/scripts/dpdesign.py"
+$DP find "text"                              # story ids by name (any case), across projects
 $DP show 50                                   # fields, epic, dependencies
 $DP update 50 --description @d.md --acceptance-criteria @ac.md   # the dev's story update ("@file" reads a file)
 $DP comment 50 "text or @file"                # record a decision or open point on the story

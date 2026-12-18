@@ -2,6 +2,7 @@
 """Talk to a DProcess server about a story being designed (helper for the dprocess plugin's design-story skill).
 
   dpdesign.py show ID                    the story: fields, epic, dependencies, state
+  dpdesign.py find TEXT                    list stories whose name contains TEXT (any case; empty TEXT lists all), across projects
   dpdesign.py update ID [--description D] [--acceptance-criteria A] [--estimate-loc N]
                                          change fields (only the ones given; "@file" reads a file); not for finished/cancelled
   dpdesign.py comment ID TEXT            add a comment to the story (TEXT or @file); open questions and decisions
@@ -117,10 +118,25 @@ def cmd_move(args):
     print(f"Story #{args.id} is now {r.get('state', 'design')}")
 
 
+def cmd_find(args):
+    needle = args.text.lower()
+    found = 0
+    for project in call("GET", "/projects"):
+        epics = {e["id"]: e for e in call("GET", f"/projects/{project['id']}/epics")}
+        for s in call("GET", f"/projects/{project['id']}/stories"):
+            if needle in s["name"].lower():
+                found += 1
+                e = epics.get(s["epic_id"], {"name": "?", "state": "?"})
+                print(f"#{s['id']:<4} {s['state']:<14} {s['name']}   (epic: {e['name']} [{e['state']}], project: {project['name']})")
+    if not found:
+        print("no story matches")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("show"); a.add_argument("id", type=int); a.set_defaults(fn=cmd_show)
+    a = sub.add_parser("find"); a.add_argument("text"); a.set_defaults(fn=cmd_find)
     a = sub.add_parser("update"); a.add_argument("id", type=int)
     a.add_argument("--description"); a.add_argument("--acceptance-criteria", dest="acceptance_criteria")
     a.add_argument("--estimate-loc", dest="estimate_loc", type=int); a.set_defaults(fn=cmd_update)
