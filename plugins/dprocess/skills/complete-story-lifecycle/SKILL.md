@@ -76,8 +76,9 @@ For each story in turn:
    - Unchanged, or the stage reported that it stopped, refused or needs the user: that is a stop (below). Never run the same
      stage again hoping for a different result, unless the stage's own report says what changed to make it worth retrying.
    - Went backward (for example `pr_review -> design` after a failed review, `testing -> design` after failed tests): this is
-     the process working, not an error. Look at `$DP history ID`; the stage left findings on the story and the PR. Continue
-     from the new state, which gives the work another pass. Allow **at most 2 trips back** to `design` in one run; the third
+     the process working, not an error. Look at `$DP history ID`; the stage left findings on the story and the PR.
+     Continue from the new state, which gives the work another pass: `/dprocess:implement-story` resumes on
+     `scratch/storyID` (no rename) and gives the dev the findings of the latest return. Allow **at most 2 trips back** to `design` in one run; the third
      time, stop and report the findings: something is wrong that a loop will not fix.
 5. **Finish.** When the state is `finished`, report (for a list, one short block per story, then a summary table): the stages that ran, the path through the states, the pull request and
    merge, and anything notable the stages recorded (warnings, findings that were settled). Then stop.

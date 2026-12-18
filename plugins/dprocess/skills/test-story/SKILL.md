@@ -86,19 +86,33 @@ the database file. Never cancel the story or skip a state; the only backward mov
      `$DP show ID` for the current description, then `$DP update ID --description @file` with the old text followed by the new section.
      Never drop the old description.
    - `$DP move ID design --reason "Testing failed: <n> test(s) still failing, details in the description"`.
-   - Tell the user plainly what failed and why it could not be resolved, and that the story is back in `design`. **End.**
-6. **Pull request** (everything is green). Tell the dev to:
-   - commit **both** the test and the implementation changes on `scratch/storyID` (clear messages, attribution trailer from
-     the session instructions; skip the commit if there is nothing new to commit, and check `git log master..HEAD`);
-   - push the branch (`git push -u origin scratch/storyID`) and open the pull request against `master` with `gh pr create`
-     (title naming the story, body with a summary, the commands that were run and their result, a statement that full
+   - Tell the user plainly what failed and why it could not be resolved, and that the story is back in `design`.
+     The next step is `/dprocess:implement-story ID`: it resumes on `scratch/storyID` and the dev is given the
+     findings you just recorded (the `## Test failures` section). **End.**
+6. **Pull request** (everything is green). Tell the dev to commit **both** the test and the implementation changes on
+   `scratch/storyID` (clear messages, attribution trailer from the session instructions; skip the commit if there is
+   nothing new to commit, and check `git log master..HEAD`). Then resolve `gh`'s authority first — `gh` wins when it
+   disagrees with the story. Take the story's pull request links (`$DP show ID`) and check each with
+   `gh pr view <url> --json state,headRefName`; the PR counts when `state` is `OPEN` and `headRefName` is
+   `scratch/storyID`. Cross-check with `gh pr list --head scratch/storyID --state open`:
+   - **An open PR on the branch.** Push with a plain `git push origin scratch/storyID` (no force) and post the
+     testing result on the PR with `gh pr comment <url> <text>`: the commands that were run and their result, the
+     failures found and how they were fixed, and the changed tests and why. Do not run `gh pr create`, do not edit
+     the PR body and do not link the PR a second time. When `gh` shows an open PR on the branch that the story does
+     not link, link it once with `$DP link-pr ID <url>` (never a second time) and follow this path even when the
+     story's linked PR for the branch is closed but not merged — the open PR on the branch is what decides the path.
+   - **No open PR on the branch, and the story's linked PR for the branch is closed but not merged:** stop and ask
+     the user what to do (the user decides); do not open a new PR on your own.
+   - **No PR at all** (the first time): the path is unchanged — push the branch
+     (`git push -u origin scratch/storyID`), open the pull request against `master` with `gh pr create` (title
+     naming the story, body with a summary, the commands that were run and their result, a statement that full
      regression runs outside the plugin and is not part of this stage, and the attribution line from the session
-     instructions). Report the URL.
-   As soon as the pull request exists, **update the story on the server** (you or the dev, but it must happen before step 7):
-   - `$DP link-pr ID <url>` to attach the pull request to the story (a story keeps a list of PR links);
-   - `$DP comment ID "<text>"` with the testing result: branch, commit, the commands that were run and their result, a
-     statement that full regression runs outside the plugin and is not part of this stage, failures found and how they
-     were fixed (flag any changed test and why), and the PR URL.
+     instructions) and link it with `$DP link-pr ID <url>` (a story keeps a list of PR links). Report the URL.
+   Whatever the path, the story comment happens before step 7 (you or the dev):
+   `$DP comment ID "<text>"` with the testing result: branch, commit, the commands that were run and their result, a
+   statement that full regression runs outside the plugin and is not part of this stage, failures found and how they
+   were fixed (flag any changed test and why), and the PR URL. On the open-PR path `gh pr comment` posts the
+   same text as the story comment.
    If `link-pr` is refused, report the server's message. If `gh` is not available or not authenticated, or the push is
    refused, stop: report the problem, leave the story in `testing`, and tell the user what to run.
 7. **Hand over.** `$DP move ID pr_review --reason "Tests pass; pull request <url>"`. If the server refuses, report its
