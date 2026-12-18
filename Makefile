@@ -1,4 +1,4 @@
-.PHONY: build web test web-test check gen-api check-api run dev-web clean
+.PHONY: build web test web-test plugin-test check gen-api check-api run dev-web clean
 
 # Full build: web UI first, then the Go binary with the UI embedded.
 build: web
@@ -21,8 +21,12 @@ test:
 web-test: web/node_modules
 	cd web && npm run typecheck && npm test
 
-# Everything: Go and frontend checks.
-check: test web-test check-api
+# Tests of the plugin's helper scripts (plugins/test): needs Go and Python 3.12+, not Node.
+plugin-test:
+	python3 -m unittest discover -s plugins/test
+
+# Everything: Go, frontend and plugin checks.
+check: test web-test check-api plugin-test
 
 # Regenerate the TypeScript types from api/openapi.yaml.
 gen-api: web/node_modules
