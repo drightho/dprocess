@@ -135,16 +135,18 @@ def scan_references(label, text, kind, own, skills, scripts):
             for mod in mods:
                 if mod.split(".")[0] in stems:
                     add(node.lineno, f"imports another skill's module {mod}")
+            if isinstance(node, ast.ImportFrom) and node.module == "sys" and any(a.name == "path" for a in node.names):
+                add(node.lineno, "touches sys.path")
             if isinstance(node, ast.Attribute) and node.attr == "path" and \
                     isinstance(node.value, ast.Name) and node.value.id == "sys":
                 add(node.lineno, "touches sys.path")
     return out
 
 
-def checked_files():
-    """[(relative path, text, kind, own skill)] for every text file of the plugin."""
+def checked_files(plugin=PLUGIN):
+    """[(relative path, text, kind, own skill)] for every text file under plugin."""
     files = []
-    for root, dirs, names in os.walk(PLUGIN):
+    for root, dirs, names in os.walk(plugin):
         dirs[:] = [d for d in dirs if d != "__pycache__"]
         for name in names:
             path = os.path.join(root, name)
@@ -152,7 +154,7 @@ def checked_files():
                 text = read(path)
             except UnicodeDecodeError:
                 continue
-            rel = os.path.relpath(path, PLUGIN)
+            rel = os.path.relpath(path, plugin)
             parts = rel.split(os.sep)
             own = parts[1] if parts[0] == "skills" else None
             kind = "skill" if name == "SKILL.md" else "script" if name.endswith(".py") else "agent" if parts[0] == "agents" else "other"
@@ -160,13 +162,13 @@ def checked_files():
     return files
 
 
-def missing_skill_dir_paths(skill_dir, text):
+def missing_skill_dir_paths(skill, skill_dir, text):
     out = []
     for n, line in enumerate(text.splitlines(), 1):
         for m in re.finditer(r"\$\{CLAUDE_SKILL_DIR\}/([^\s\"'`)]+)", line):
             rel = m.group(1).rstrip(".,;:")
             if not os.path.exists(os.path.join(skill_dir, rel)):
-                out.append(f"{n}: ${{CLAUDE_SKILL_DIR}}/{rel} does not exist")
+                out.append(f"{skill}/SKILL.md:{n}: ${{CLAUDE_SKILL_DIR}}/{rel} does not exist")
     return out
 
 
@@ -272,7 +274,7 @@ def url_cases(tmp):
 
 def url_failures(cases, skills, get_url):
     """get_url(skill, env) -> URL. Names every skill whose URL differs from the expected one."""
-    return [f"{case}: {skill}: got {got!r}, expected {want!r}"
+    return [f"{case}: {skill} ({SCRIPTS[skill]}): got {got!r}, expected {want!r}"
             for case, env, want in cases for skill in skills
             if (got := get_url(skill, env)) != want]
 
@@ -308,7 +310,7 @@ class Checks(unittest.TestCase):
     def test_skill_dir_paths_exist(self):  # AC 5
         for skill in SCRIPTS:
             with self.subTest(skill=skill):
-                self.assertEqual(missing_skill_dir_paths(os.path.join(SKILLS, skill), read(skill_md(skill))), [])
+                self.assertEqual(missing_skill_dir_paths(skill, os.path.join(SKILLS, skill), read(skill_md(skill))), [])
 
     def test_front_matter(self):  # AC 6
         problems = []
@@ -377,15 +379,22 @@ class SelfTests(unittest.TestCase):
         fake = lambda skill, env: "wrong" if (skill, env["k"]) == ("review-pr", 2) else f"u{env['k']}"
         bad = url_failures(cases, SCRIPTS, fake)
         self.assertEqual(len(bad), 1)
-        self.assertTrue("case B" in bad[0] and "review-pr" in bad[0], bad)
+        self.assertTrue(all(w in bad[0] for w in ("case B", "review-pr", "dprpreview.py")), bad)
 
     def test_url_cases_are_clean_and_cover_the_ten_cases(self):
         with tempfile.TemporaryDirectory() as tmp:
             cases = url_cases(tmp)
             self.assertEqual({c[0].split()[0].rstrip("ab") for c in cases}, {str(i) for i in range(1, 11)})
+            allowed = {"PATH", "HOME", "DPROCESS_CONFIG", "DPROCESS_URL", "XDG_CONFIG_HOME"}
+            real = {k: os.environ[k] for k in ("HOME", "XDG_CONFIG_HOME", "DPROCESS_CONFIG", "DPROCESS_URL") if os.environ.get(k)}
             for case, env, _ in cases:
-                self.assertTrue(env["HOME"].startswith(tmp), case)
-                self.assertNotEqual(env.get("DPROCESS_URL"), "http://real", case)
+                self.assertIn("PATH", env, case)
+                self.assertLessEqual(set(env), allowed, case)
+                for k in ("HOME", "DPROCESS_CONFIG", "XDG_CONFIG_HOME"):
+                    if env.get(k):
+                        self.assertTrue(os.path.abspath(env[k]).startswith(tmp + os.sep), f"{case}: {k}={env[k]}")
+                for k, v in real.items():
+                    self.assertNotEqual(env.get(k), v, f"{case}: real {k} carried over")
 
     def reference_problems(self, text, kind="skill", own="init"):
         return scan_references("f", text, kind, own, list(SCRIPTS), list(SCRIPTS.values()))
@@ -407,7 +416,7 @@ class SelfTests(unittest.TestCase):
         self.assertEqual(self.reference_problems("# like the init skill's dpstory.py (same file)\n", "script"), [])
 
     def test_script_import_and_sys_path_violations(self):
-        for src in ("import dpstory", "from dptest import x", "import sys\nsys.path.insert(0, '.')", "import sys\nsys.path = []"):
+        for src in ("import dpstory", "from dptest import x", "import sys\nsys.path.insert(0, '.')", "import sys\nsys.path = []", "from sys import path"):
             with self.subTest(src=src):
                 self.assertEqual(len(self.reference_problems(src, "script")), 1)
         self.assertEqual(self.reference_problems("import os, json\nfrom urllib.parse import urlparse", "script"), [])
@@ -417,13 +426,22 @@ class SelfTests(unittest.TestCase):
             self.assertTrue(scan_references("a", f"use {own_name}", "agent", None, list(SCRIPTS), list(SCRIPTS.values())))
         self.assertEqual(scan_references("a", "no helpers here", "agent", None, list(SCRIPTS), list(SCRIPTS.values())), [])
 
+    def test_checked_files_skips_pycache_and_binary(self):
+        with tempfile.TemporaryDirectory() as d:
+            for rel, data in (("skills/a/scripts/x.py", b"import os\n"), ("skills/a/scripts/__pycache__/x.py", b"import dpstory\n"),
+                              ("assets/icon.png", b"\x89PNG\xff\xfe\x00")):
+                os.makedirs(os.path.join(d, os.path.dirname(rel)), exist_ok=True)
+                with open(os.path.join(d, rel), "wb") as f:
+                    f.write(data)
+            self.assertEqual([f[0] for f in checked_files(d)], [os.path.join("skills", "a", "scripts", "x.py")])
+
     def test_missing_skill_dir_path(self):
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(os.path.join(d, "scripts"))
             open(os.path.join(d, "scripts", "a.py"), "w").close()
-            self.assertEqual(missing_skill_dir_paths(d, "run ${CLAUDE_SKILL_DIR}/scripts/a.py."), [])
-            bad = missing_skill_dir_paths(d, "x\nrun ${CLAUDE_SKILL_DIR}/scripts/gone.py")
-            self.assertTrue(len(bad) == 1 and bad[0].startswith("2:") and "scripts/gone.py" in bad[0], bad)
+            self.assertEqual(missing_skill_dir_paths("sk", d, "run ${CLAUDE_SKILL_DIR}/scripts/a.py."), [])
+            bad = missing_skill_dir_paths("sk", d, "x\nrun ${CLAUDE_SKILL_DIR}/scripts/gone.py")
+            self.assertTrue(len(bad) == 1 and bad[0].startswith("sk/SKILL.md:2:") and "scripts/gone.py" in bad[0], bad)
 
     def test_front_matter_violations(self):
         good = "---\nname: x\ndescription: d\n---\nbody"
