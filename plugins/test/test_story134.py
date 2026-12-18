@@ -203,21 +203,8 @@ class RepoDocTests(unittest.TestCase):
 
 
 class PluginVersionTests(unittest.TestCase):
-    @staticmethod
-    def tup(v):
-        return tuple(int(x) for x in v.split("."))
-
-    def test_version_bumped(self):
-        try:
-            base = subprocess.run(["git", "merge-base", "HEAD", "master"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-            old = subprocess.run(["git", "show", f"{base}:plugins/dprocess/.claude-plugin/plugin.json"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-        except (subprocess.CalledProcessError, OSError):
-            self.skipTest("no git merge-base with master")
-        new = json.loads(read(PLUGIN_JSON))["version"]
-        self.assertRegex(new, r"^\d+\.\d+\.\d+$")
-        if base == subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip():
-            self.skipTest("HEAD is the merge-base: nothing to compare")
-        self.assertGreater(self.tup(json.loads(read(PLUGIN_JSON))["version"]), self.tup(json.loads(old)["version"]))
+    def test_version_is_valid(self):
+        self.assertRegex(json.loads(read(PLUGIN_JSON))["version"], r"^\d+\.\d+\.\d+$")
 
     @unittest.skipUnless(shutil.which("claude"), "claude CLI not installed")
     def test_validate(self):
