@@ -30,9 +30,25 @@ class MakefileTest(unittest.TestCase):
 
 class DocsTest(unittest.TestCase):
     def section(self, text, heading):
-        m = re.search(rf"^#+ {re.escape(heading)}\s*$(.*?)(?=^#+ |\Z)", text, re.M | re.S)
-        self.assertIsNotNone(m, f"no section {heading!r}")
-        return m.group(1)
+        """Body of the section `heading`, up to the next heading of the same or higher level.
+
+        Fenced code blocks are skipped, so a shell comment ("# ...") is not taken for a heading.
+        """
+        body, level, fenced = [], None, False
+        for line in text.splitlines():
+            if line.lstrip().startswith("```"):
+                fenced = not fenced
+            m = None if fenced else re.match(r"^(#+)\s+(.*?)\s*$", line)
+            if m and level is None:
+                if m.group(2) == heading:
+                    level = len(m.group(1))
+                continue
+            if m and level is not None and len(m.group(1)) <= level:
+                break
+            if level is not None:
+                body.append(line)
+        self.assertIsNotNone(level, f"no section {heading!r}")
+        return "\n".join(body)
 
     def test_readme_development_lists_target(self):
         self.assertIn("make plugin-test", self.section(read("README.md"), "Development"))

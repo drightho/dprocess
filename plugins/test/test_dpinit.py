@@ -1,4 +1,11 @@
-"""Story 135: tests for init/scripts/dpinit.py against the real test server (plus an HTTP stand-in)."""
+"""Story 135: tests for init/scripts/dpinit.py against the real test server (plus an HTTP stand-in).
+
+Harness contract these tests rely on (ServerCase in harness.py):
+- setUp creates self.tmp but nothing inside it: the config directory is not pre-created.
+  self.config is <tmp>/config/dprocess/config.json.
+- run_helper(url=, config=, xdg=, home=): None unsets DPROCESS_URL / DPROCESS_CONFIG /
+  XDG_CONFIG_HOME; the defaults point into self.tmp. It does not require `home` to exist.
+"""
 import http.server
 import json
 import os
@@ -93,6 +100,7 @@ class DpinitTest(ServerCase):
         self.assertIn("DPROCESS_URL", r.stdout)
         self.assertIn("precedence", r.stdout)
         r = self.init("set", self.url, url=None)
+        self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("precedence", r.stdout)
 
     # AC 7
