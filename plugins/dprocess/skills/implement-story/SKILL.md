@@ -87,8 +87,8 @@ the database file. Never move a story backwards, cancel it, or skip a state.
    the ones that exist on the branch (a test file deleted on the branch is tolerated: there is simply nothing to
    remove); implementation files are never hidden. Read the latest `New tests` comment too
    (`$DP comments ID --heading "New tests"`) and pass it to the tester role (step 4) with its test names and
-   commands; when there is none, the diff alone decides which files to hide and nothing stops. A test the comment
-   names but the branch does not have is reported as a warning.
+   commands; when there is none, the diff alone decides which files to hide and nothing stops. A test named in
+   the comment that is not on the branch is reported as a warning.
    The dev works **only** in `$WT`. It is a separate checkout, so the test files are not on its disk; the dev may
    not read the main checkout, other branches, `git show`, `git log -p` or any other way to see them. The tester's tests live in the main checkout.
 4. **Start the roles** with the Agent tool (they cannot message each other; you relay):

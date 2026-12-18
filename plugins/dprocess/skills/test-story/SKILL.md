@@ -111,8 +111,8 @@ the database file. Never cancel the story or skip a state; the only backward mov
    Whatever the path, the story comment happens before step 7 (you or the dev):
    `$DP comment ID "<text>"` with the testing result: branch, commit, the commands that were run and their result, a
    statement that full regression runs outside the plugin and is not part of this stage, failures found and how they
-   were fixed (flag any changed test and why), and the PR URL. On the open-PR path `gh pr comment` posts the same
-   text.
+   were fixed (flag any changed test and why), and the PR URL. On the open-PR path `gh pr comment` posts the
+   same text as the story comment.
    If `link-pr` is refused, report the server's message. If `gh` is not available or not authenticated, or the push is
    refused, stop: report the problem, leave the story in `testing`, and tell the user what to run.
 7. **Hand over.** `$DP move ID pr_review --reason "Tests pass; pull request <url>"`. If the server refuses, report its
