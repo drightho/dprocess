@@ -293,14 +293,23 @@ class StepSixOrderTest(unittest.TestCase):  # AC4
 
 class HeldBackTest(unittest.TestCase):  # AC5
     """When the finish gate is not met: nothing merged, nothing posted on the PR, the story
-    stays in pr_review (not a finding, not step 7), a story comment lists every unmet
-    condition, and the report says what to do and to run /dprocess:review-pr again."""
+    stays in pr_review (not a finding, not step 7) and the work stays on the scratch branch;
+    the held-back decision keys on the gate check's output, not its exit code alone; a story
+    comment says what both approved and lists every unmet condition; and the report says what
+    to do and to run /dprocess:review-pr again."""
 
     def setUp(self):
         self.s6 = step(read(SKILL), 6)
         self.s8 = step(read(SKILL), 8)
 
     def test_held_back_merges_nothing(self):
+        # First how the skill knows the gate is not met: the held-back decision keys on the
+        # gate check's output (the BLOCK/Result lines), not on its exit code alone — exit 1 also
+        # means the server is unreachable, which stops the skill with the usual message.
+        self.assertTrue(has(r"(?:keys?|based|decide|judg|depend)[^.]{0,120}(?:BLOCK|Result|output)"
+                            r"|exit\s+code[^.]{0,100}(?:alone|only|also|not\b)", self.s6),
+                        f"story 132: the held-back decision keys on the gate check's output "
+                        f"(the BLOCK/Result lines), not on the exit code alone:\n{self.s6}")
         self.assertTrue(has(r"merge nothing|nothing\b.{0,40}\bmerge\b|do(?: n[o']t)?\s+(?:then\s+)?"
                             r"merge\b|not\s+merge\b(?!able)|holds?\s+(?:the\s+)?merge\s+back"
                             r"|holds?\s+back", self.s6),
@@ -308,11 +317,23 @@ class HeldBackTest(unittest.TestCase):  # AC5
                         f"{self.s6}")
 
     def test_held_back_posts_nothing_on_the_pr(self):
-        self.assertTrue(has(r"\bpost|comment on the (?:pull request|PR)\b", self.s6),
+        # The negation must be tied to the PR: any use of "post" in step 6 (the story-comment
+        # instruction) would satisfy a bare \bpost, so the pin requires a nothing/not-posting
+        # negation near the PR.
+        self.assertTrue(has(r"nothing\b[^.]{0,80}\bpost|\bpost[^.]{0,80}nothing"
+                            r"|do(?:es)?\s+n[o']t\s+post[^.]{0,80}\b(?:PR|pull request)\b"
+                            r"|no\b[^.]{0,40}\b(?:comment|post)\b[^.]{0,40}\b(?:PR|pull request)\b",
+                            self.s6),
                         f"story 132: nothing may be posted on the PR when the gate is not met:\n"
                         f"{self.s6}")
 
     def test_held_back_is_not_a_finding_and_keeps_the_story_in_pr_review(self):
+        # "Stay put" covers the story and the work tree: held back, the story stays in pr_review
+        # and the agent stays on the scratch branch (step 6 switches back only after a merge).
+        self.assertTrue(has(r"stay[^.]{0,60}scratch|scratch[^.]{0,60}branch|branch[^.]{0,60}stay",
+                            self.s6),
+                        f"story 132: held back, the work stays on the scratch branch:\n"
+                        f"{self.s6}")
         self.assertTrue(has(r"not a finding|no finding|isn'?t a finding", self.s6),
                         f"story 132: the finish gate not met is NOT a finding (the review "
                         f"approved the PR):\n{self.s6}")
@@ -323,6 +344,15 @@ class HeldBackTest(unittest.TestCase):  # AC5
                         f"design:\n{self.s6}")
 
     def test_held_back_comments_on_the_story_with_every_unmet_condition(self):
+        # "What both approved" (AC5's first comment content). A bare both...approv would also be
+        # satisfied by step 6's heading "Both approve: merge.", so the past-tense forms and forms
+        # tied to the comment/PR context are pinned instead.
+        self.assertTrue(has(r"both\b[^.]{0,60}approv(?:ed|al)\b|approv(?:ed|al)\b[^.]{0,60}both"
+                            r"|(?:comment|record|report|note|text)\b[^.]{0,100}both\b[^.]{0,60}approv"
+                            r"|both\b[^.]{0,60}approv[^.]{0,100}(?:comment|record|report|\bPR\b"
+                            r"|pull request|unmet|condition|merged)", self.s6),
+                        f"story 132: the story comment must say what both approved:\n"
+                        f"{self.s6}")
         self.assertTrue(has(r"unmet|not met|blocked|cannot finish|can(?:no|')t finish", self.s6),
                         f"story 132: the story comment must list every unmet condition:\n{self.s6}")
         self.assertTrue(has(r"\$DP\s+comment\b", self.s6),
