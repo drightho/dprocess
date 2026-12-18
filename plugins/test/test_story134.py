@@ -1,5 +1,7 @@
 """Story 134: design-story and review-story helpers get their own `find`.
 
+NOTE: meant to move onto the plugin test harness of story 135 (plugins/test) when it lands.
+
 Run: python3 -m unittest discover plugins/test
 Starts a real DProcess server (built from this checkout) on a temp SQLite file.
 """
@@ -94,7 +96,7 @@ class ServerCase(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k not in ("DPROCESS_CONFIG", "XDG_CONFIG_HOME")}
         env["DPROCESS_URL"] = self.url
         r = subprocess.run([sys.executable, script, *args], capture_output=True, text=True, env=env, timeout=60)
-        return r.returncode, r.stdout
+        return r.returncode, r.stdout, r.stderr
 
 
 class FindTests(ServerCase):
@@ -103,6 +105,7 @@ class FindTests(ServerCase):
         self.assertEqual(want[0], 0)
         got = self.run_script(script, "find", text)
         self.assertEqual(got, want)
+        self.assertEqual(got[2], "")
         return got[1]
 
     def each(self, text):
@@ -139,16 +142,31 @@ class DocstringTests(unittest.TestCase):
         self.assertIn("same precedence as the other dprocess helpers", d)
 
     def test_dpinit_does_not_single_out_dpstory(self):
-        self.assertNotIn("dpstory", docstring(DPINIT))
+        d = docstring(DPINIT)
+        self.assertNotIn("dpstory", d)
+        self.assertRegex(d, r"(?i)every .*helper")
 
 
 class SkillMdTests(unittest.TestCase):
+    HELPERS = {"implement-story": "dpstory.py", "test-story": "dptest.py", "review-pr": "dprpreview.py",
+               "design-story": "dpdesign.py", "review-story": "dpreview.py",
+               "complete-story-lifecycle": "dplifecycle.py", "init": "dpinit.py"}
+
     def test_find_in_helper_block_and_step_1(self):
         for path in (DESIGN_MD, REVIEW_MD):
             text = read(path)
             self.assertNotIn("dpstory.py", text, path)
-            self.assertGreaterEqual(len(re.findall(r"\$DP find\b", text)), 2, path)  # block + step 1
-            self.assertRegex(text, r'(?m)^\$DP find "', path)
+            self.assertRegex(text, r'(?m)^\$DP find "', path)  # helper block
+            prose = re.sub(r"```.*?```", "", text, flags=re.S)
+            self.assertRegex(prose, r"\$DP find", path)  # step 1 uses it
+            self.assertRegex(prose, r"(?is)ask the user if several stories match", path)
+
+    def test_no_skill_names_another_skills_helper(self):
+        for skill, own in self.HELPERS.items():
+            text = read(os.path.join(SKILLS, skill, "SKILL.md"))
+            for other in self.HELPERS.values():
+                if other != own:
+                    self.assertNotIn(other, text, f"{skill}/SKILL.md names {other}")
 
     def test_no_cross_skill_paths(self):
         bad = []
@@ -175,9 +193,13 @@ class RepoDocTests(unittest.TestCase):
     def test_claude_md_skills(self):
         p = self.skills_paragraph()
         self.assertNotIn("also used by the other skills for", p)
-        self.assertRegex(p, r"(?i)every (skill's )?helper")
-        self.assertRegex(p, r"(?i)in step")
         self.assertNotRegex(p, r"`dpstory.py` reads the same file")
+        self.assertNotIn("in both", p)
+        self.assertRegex(p, r"(?i)every (skill's )?helper reads")
+        self.assertRegex(p, r"(?is)config path and precedence.{0,40}in step in all")
+
+    def test_readme_does_not_contradict(self):
+        self.assertNotRegex(read(os.path.join(ROOT, "README.md")), r"(?i)dpstory\.py[^\n]*\bfind\b[^\n]*other skills|other skills[^\n]*dpstory\.py[^\n]*\bfind\b")
 
 
 class PluginVersionTests(unittest.TestCase):
@@ -191,6 +213,10 @@ class PluginVersionTests(unittest.TestCase):
             old = subprocess.run(["git", "show", f"{base}:plugins/dprocess/.claude-plugin/plugin.json"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
         except (subprocess.CalledProcessError, OSError):
             self.skipTest("no git merge-base with master")
+        new = json.loads(read(PLUGIN_JSON))["version"]
+        self.assertRegex(new, r"^\d+\.\d+\.\d+$")
+        if base == subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip():
+            self.skipTest("HEAD is the merge-base: nothing to compare")
         self.assertGreater(self.tup(json.loads(read(PLUGIN_JSON))["version"]), self.tup(json.loads(old)["version"]))
 
     @unittest.skipUnless(shutil.which("claude"), "claude CLI not installed")
