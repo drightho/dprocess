@@ -119,12 +119,15 @@ the database file. Never cancel the story or skip a state; the only moves this s
      when `--request-changes` is not allowed, for example on your own PR). The text lists, per finding: the story
      requirement (quote it), what the PR does instead (file and line), what the interviewer and the interviewee each concluded,
      and what has to change. It ends with what was settled in the interview so nobody redoes it.
-   - Record the same on the story: `$DP comment ID @file` (include the PR URL).
+   - Record the same on the story with `$DP comment ID @file`: the first line is exactly `Review findings` (the
+     heading `/dprocess:implement-story` reads the findings by), then the same text posted on the PR, including the
+     PR URL.
    Then `$DP move ID design --reason "PR review failed: <one line>, findings on <url>"`. If the server refuses, report its
    message and leave the story in `pr_review`. Stay on `scratch/storyID` (the implementer continues there); never close the PR or delete the branch.
 8. **Report** briefly: the PR and story, the number of rounds, the main questions and how they were settled, the verdict
    of each side, and the outcome, one of four: merged and `finished` (with the merge commit); findings posted and the
    story back in `design`; held back (not merged, with the reasons: the finish gate is not met, or `mergeable` stayed
    `UNKNOWN`; the story stays in `pr_review`); or stopped (and why). When the story went back to design, say that
-   `/dprocess:design-story` has already run for it and the next step is `/dprocess:implement-story` once the findings
-   are addressed.
+   the next step is `/dprocess:implement-story`, which resumes on `scratch/storyID` and is given the findings, and
+   that the open pull request stays open and `/dprocess:test-story` updates it when the implementation passes
+   testing again.
