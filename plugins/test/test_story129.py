@@ -137,8 +137,10 @@ class NoRegressionRunTest(unittest.TestCase):  # AC6, guards
 
 
 class VersionAndDocsTest(unittest.TestCase):  # AC7
-    def test_version_is_0_10_6(self):
-        self.assertEqual(json.loads(read(PLUGIN_JSON))["version"], "0.10.6")
+    def test_version_at_least_0_10_6(self):
+        # The implementer sets exactly 0.10.6; the test uses >= so later stories' bumps keep it green.
+        v = tuple(int(x) for x in json.loads(read(PLUGIN_JSON))["version"].split("."))
+        self.assertGreaterEqual(v, (0, 10, 6))
 
     def test_readme_row_says_tester_runs_and_records_new_tests(self):
         rows = [l for l in read(README).splitlines() if l.startswith("| `/dprocess:design-story`")]
