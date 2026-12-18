@@ -58,9 +58,11 @@ class Base:
     def check_preflight(self, state, expected, result, epic_state="ready", ac="ac", prs=0, deps=()):
         """deps: states of dependency stories made in the same epic."""
         story, _ = story_in(state, epic_state, ac)
+        refs = []
         for d in deps:
             dep = make_story(story["epic_id"], state=d, acceptance_criteria="ac")
             _api("PUT", f"/stories/{story['id']}/dependencies/{dep['id']}")
+            refs.append(f"#{dep['id']} {dep['name']} [{d}]")
         for n in range(prs):
             pr(story["id"], n + 1)
         got, res = verdicts(self.ok("show", str(story["id"])))
@@ -68,6 +70,9 @@ class Base:
         for (kind, text), (k, t) in zip(got, expected):
             self.assertEqual(kind, k, got)
             self.assertIn(t, text)
+            if k == "WARN" and refs:  # the unfinished dependency is named, the finished one is not
+                self.assertIn(refs[-1], text)
+                self.assertNotIn(refs[0], text)
         self.assertTrue(res.startswith(result), res)
         return story
 
