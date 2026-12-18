@@ -16,8 +16,7 @@ tell what to build, and fixes the story where they cannot. Two subagents do the 
   and asks about whatever is unclear.
 
 Both can reach the DProcess server through the helper below. The story id comes from the user's message
-(or `$ARGUMENTS`); if they gave a name, find the id first with `dpstory.py find` from the
-implement-story skill, or ask.
+(or `$ARGUMENTS`); if they gave a name, resolve it with `$DP find "..."` (below; ask the user if several stories match).
 
 ## The helper
 
@@ -26,6 +25,7 @@ The files of this skill live in `${CLAUDE_SKILL_DIR}`. If the path below still s
 
 ```sh
 DP="python3 ${CLAUDE_SKILL_DIR}/scripts/dpreview.py"
+$DP find "text"                              # story ids by name (any case), across projects
 $DP show 27                                   # fields, epic, dependencies
 $DP update 27 --description @/tmp/d.md --acceptance-criteria @/tmp/ac.md --estimate-loc N   # draft only; "@file" reads a file
 $DP move-to-review 27 --reason "..."          # draft -> review

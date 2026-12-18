@@ -2,6 +2,7 @@
 """Talk to a DProcess server about a story under review (helper for the dprocess plugin's review-story skill).
 
   dpreview.py show ID                    the story: fields, epic, dependencies, state
+  dpreview.py find TEXT                    list stories whose name contains TEXT (any case; empty TEXT lists all), across projects
   dpreview.py update ID [--name N] [--description D] [--acceptance-criteria A]
                         [--assignee W] [--estimate-loc N]
                                          change fields (only the ones given); draft stories only
@@ -9,7 +10,7 @@
                                          move a draft story to review (the server enforces the rules)
 
 The server is DPROCESS_URL, else the one saved by the init skill, else http://127.0.0.1:8080
-(same precedence as the implement-story helper). Moves are recorded with the actor "claude"
+(same precedence as the other dprocess helpers). Moves are recorded with the actor "claude"
 unless DPROCESS_ACTOR is set. Only the standard library is used.
 Any text option accepts "@path" to read the value from a file, which is easier for long text.
 """
@@ -118,10 +119,25 @@ def cmd_move(args):
     print(f"Story #{args.id} is now {r.get('state', 'review')}")
 
 
+def cmd_find(args):
+    needle = args.text.lower()
+    found = 0
+    for project in call("GET", "/projects"):
+        epics = {e["id"]: e for e in call("GET", f"/projects/{project['id']}/epics")}
+        for s in call("GET", f"/projects/{project['id']}/stories"):
+            if needle in s["name"].lower():
+                found += 1
+                e = epics.get(s["epic_id"], {"name": "?", "state": "?"})
+                print(f"#{s['id']:<4} {s['state']:<14} {s['name']}   (epic: {e['name']} [{e['state']}], project: {project['name']})")
+    if not found:
+        print("no story matches")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("show"); a.add_argument("id", type=int); a.set_defaults(fn=cmd_show)
+    a = sub.add_parser("find"); a.add_argument("text"); a.set_defaults(fn=cmd_find)
     a = sub.add_parser("update"); a.add_argument("id", type=int)
     a.add_argument("--name"); a.add_argument("--description"); a.add_argument("--acceptance-criteria", dest="acceptance_criteria")
     a.add_argument("--assignee"); a.add_argument("--estimate-loc", dest="estimate_loc", type=int); a.set_defaults(fn=cmd_update)
