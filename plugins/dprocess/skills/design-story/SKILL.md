@@ -59,7 +59,15 @@ the database file. The roles may also read other stories and epics through the R
      following the repository's test conventions (CLAUDE.md: real SQLite in `t.TempDir()` for Go API tests, table
      tests for rules, vitest with the fixtures for the frontend). Cover every acceptance criterion and the failure cases the story
      implies. The tests must compile or typecheck and should fail only because the feature is missing; do not
-     implement the feature itself (small test helpers and fixtures are fine). Commit locally when done.
+     implement the feature itself (small test helpers and fixtures are fine). Commit the tests on the scratch branch
+     when done. Then run only the tests you wrote for this story, with commands you choose (for example
+     `go test ./internal/api -run '^TestX_'` or `cd web && npx vitest run src/lib/foo.test.ts`), and confirm that
+     each of them builds or typechecks and fails on an assertion about the missing feature, not on a compile
+     error, a missing fixture or an unrelated failure (in Go, one test that calls a missing function stops the
+     whole package from compiling, so "it fails" is not enough). Fix what does not build and run again. A new
+     test that already passes without the feature is allowed only as a named guard (see step 7). Report the
+     commands you ran and the failure result to me. After all three roles agree on the tests (step 7), post the
+     `New tests` comment described there with `$DP comment`.
    Ask each to reply "ready" once they have read the story; the tester starts writing only after you say so.
 4. **Write the tests.** Tell the tester to start. Two rules apply throughout:
    - **Assumptions.** If the tester must assume something to write a test (a name, a status code, a behavior the story
@@ -80,17 +88,44 @@ the database file. The roles may also read other stories and epics through the R
    clarifications, out of scope), acceptance criteria that match what the tests check, and the estimate if the
    design changed it. It keeps what is already there unless the discussion replaced it and invents nothing nobody
    confirmed. The dev reports what changed; the story's text and the tests must now say the same thing.
-7. **Review the tests.** Run the tests yourself (they should
-   build and fail for the missing feature only; if they fail for another reason, send them back). Then ask the dev and the req engineer to review
+7. **Review the tests.** Running the tests is the tester's job, not yours: it has run them (step 3). If the tester
+   reports a test that does not build or typecheck, or fails for another reason (compile error, missing fixture,
+   unrelated failure), send it back to the tester before the review. Then ask the dev and the req engineer to review
    the test code (`git diff master...HEAD`) and the updated story (`$DP show ID`): the dev for feasibility and conventions, the req engineer for whether both
-   match the customer's intent and cover every acceptance criterion. Relay their findings to the tester, let it
+   match the customer's intent and cover every acceptance criterion. They also check the commands and the failure
+   result the tester reported. Every other test, that is all new tests except a named guard, must fail on an
+   assertion about the missing feature. The only exception is a guard: a new test that already passes without the feature is allowed when the tester names it as
+   `passes now (guard)`, and the guards are confirmed by the dev and the req engineer in their review. Relay their findings to the tester, let it
    fix them, and repeat the review. Each of them replies `APPROVED` or `CHANGES:` with a list. This ends only when
    **all three** (tester included) say they are fine with the tests. Stop after 5 review rounds that do not
    converge and ask the user.
+
+   Then have the tester post a comment on the story with `$DP comment ID @file`. Review rounds can add, rename or
+   remove tests, so this comes only after all three agree and before step 8. Later stages
+   (`/dprocess:implement-story`, `/dprocess:test-story`) rely on it. The format is fixed: the first line is exactly
+   `New tests` (a leading `#` is allowed), then a `Tests` section and a `Commands` section.
+
+   ```
+   New tests
+
+   Tests
+   - Go test function with its package, e.g. ./internal/api TestMoveStory_Refused
+   - vitest file plus test name, e.g. web/src/lib/foo.test.ts "groups by epic"
+   - ./internal/api TestOther_Case: passes now (guard)
+
+   Commands
+   go test ./internal/api -run '^TestMoveStory_|^TestOther_'
+   cd web && npx vitest run src/lib/foo.test.ts
+   ```
+
+   `Tests` lists every new test by name, one entry per test (new tests often go into existing files, so list by
+   test name, not by file): a Go test function with its package, or a vitest file plus test name. `Commands` holds
+   the exact commands that run only those tests. If the tests change afterwards, the tester posts a new comment;
+   the latest `New tests` comment is authoritative.
 8. **Move the story.** Run `$DP move-to-design ID --reason "Design agreed: tests on scratch/storyID-design"`.
    It goes `review -> design`, recorded in the history. Moving on to `implementation` is the job of `/dprocess:implement-story`, which picks up this branch. If the server refuses
    (for example the epic is not `ready`), report its message and leave the story in `review`.
-9. **Report** briefly: the branch name and commit(s), the tests written (files, how many, what they cover), how the dev changed the story, the
+9. **Report** briefly: the branch name and commit(s), the tests written (files, how many, what they cover), the commands the tester ran and the failure result (each test fails on an assertion; guards named), how the dev changed the story, the
    assumptions made and who agreed, the questions the req engineer answered and the ones the user did, the review
    rounds, and the story's new state. Remind the user that the branch is local and unpushed and that
    `/dprocess:implement-story` starts from it (it renames the branch to `scratch/storyID`).
