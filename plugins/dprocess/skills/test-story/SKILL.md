@@ -1,6 +1,6 @@
 ---
 name: test-story
-description: Test a story that is ready for testing. Use when the user says "test story 90", "run the tests for story #90" or "test story 90" (or /test-story 90). Runs only on stories in the ready_for_testing state, the state /dprocess:implement-story leaves them in. Switches to the story's branch (scratch/story90), moves the story to testing and has a tester (fresh-eyes, low effort) run the tests. If any fail, a dev (same configuration as you, high effort) and the tester fix them together; if they cannot, the story is updated with the failure details, moved back to design and the user is told. When everything passes the dev commits test and implementation changes, opens a pull request and the story moves to pr_review.
+description: Test a story that is ready for testing. Use when the user says "test story 90", "run the tests for story #90" or "test story 90" (or /test-story 90). Runs only on stories in the ready_for_testing state, the state /dprocess:implement-story leaves them in. Switches to the story's branch (scratch/story90), moves the story to testing and has a tester (fresh-eyes, low effort) run only the story's new tests (the commands in the latest `New tests` comment on the story, or the tests the branch adds when there is none). If any fail, a dev (same configuration as you, high effort) and the tester fix them together; if they cannot, the story is updated with the failure details, moved back to design and the user is told. When everything passes the dev commits test and implementation changes, opens a pull request and the story moves to pr_review.
 argument-hint: <story-id or name>
 ---
 
@@ -30,6 +30,7 @@ $DP show 90                                      # detail and preflight (read it
 $DP move 90 testing --reason "..."               # the server enforces the rules and explains refusals
 $DP update 90 --description @d.md                # change fields ("@file" reads a file)
 $DP comment 90 "text or @file"                   # record a result or decision on the story
+$DP comments 90 --heading "New tests"            # the latest comment with that heading, body verbatim
 $DP link-pr 90 https://github.com/o/r/pull/12    # link the pull request
 $DP history 90
 ```
@@ -54,12 +55,16 @@ the database file. Never cancel the story or skip a state; the only backward mov
    message, leave the story where it is and stop.
 3. **Tester.** Start the tester (`subagent_type: "dprocess:fresh-eyes"`, `effort: "low"`) with the story id, the helper
    line, the branch and these instructions: read the story (`$DP show ID`), `CLAUDE.md` and the branch's changes
-   (`git diff --stat master...HEAD`). **At least run the tests written for this story** (the test files on the branch,
-   for example `go test ./... -run <names>` or `npx vitest run <files>`). Use your judgement whether the whole suite is also
-   needed: run `make check` when the change touches shared code, the API spec, the schema or the frontend types, or when
-   the targeted run is green and the full run is cheap (it is, in this repository, so the default is to run it). Report: the
-   commands run, the counts, and for each failure the test name, the assertion message and the relevant output,
-   verbatim. Do not fix anything. If every test passes, say so plainly.
+   (`git diff --stat master...HEAD`). **Run only the tests written for this story**: read the latest `New tests` comment
+   with `$DP comments ID --heading "New tests"` and run exactly the commands in its `Commands` section, and nothing else.
+   One exception: when `git diff --name-only master...HEAD` includes `api/openapi.yaml`, also run `make check-api` (it
+   checks the committed frontend types against the spec; it is not a regression run). When no comment has that heading,
+   derive the new tests from `git diff master...HEAD` of the test files (`*_test.go`, `*.test.ts`, `*.test.tsx`, files
+   under `web/src/test/`) and list the commands you used in your report. A command from the comment that fails to run
+   (for example a compile error because the test code was written before the implementation) is not a reason for that
+   fallback: report it like any other failure and let the fix loop fix it. Report: the commands run, the counts, and for
+   each failure the test name, the assertion message and the relevant output, verbatim. Do not fix anything. If every
+   test passes, say so plainly.
    Keep the tester's report; you will need it in steps 4 and 5.
 4. **Fix loop** (only if something failed; at most 3 rounds):
    - Start the dev (`subagent_type` omitted so it is `general-purpose`, no `model`, `effort: "high"`) with the story id,
@@ -68,7 +73,8 @@ the database file. Never cancel the story or skip a state; the only backward mov
      wrong against the story's requirements (not because it is inconvenient); the dev must say so in its report, with the
      reasoning, and you tell the user in the final report. The dev does not commit yet and may ask you questions.
    - When the dev reports, send the tester (a new `dprocess:fresh-eyes`, `effort: "low"`, or `SendMessage` to the
-     first one) the dev's summary and ask for a fresh full run of the same commands, with the same report format.
+     first one) the dev's summary and ask for a fresh run of exactly the same commands as the first run, with the same
+     report format.
    - Back to the dev with whatever still fails. Questions about requirements that neither can settle go to the user
      (AskUserQuestion).
    - Stop the loop when the tester reports a fully green run, or after 3 rounds without one.
@@ -82,16 +88,17 @@ the database file. Never cancel the story or skip a state; the only backward mov
    - `$DP move ID design --reason "Testing failed: <n> test(s) still failing, details in the description"`.
    - Tell the user plainly what failed and why it could not be resolved, and that the story is back in `design`. **End.**
 6. **Pull request** (everything is green). Tell the dev to:
-   - run `make check` one last time and confirm it passes;
    - commit **both** the test and the implementation changes on `scratch/storyID` (clear messages, attribution trailer from
      the session instructions; skip the commit if there is nothing new to commit, and check `git log master..HEAD`);
    - push the branch (`git push -u origin scratch/storyID`) and open the pull request against `master` with `gh pr create`
-     (title naming the story, body with a summary, how it was tested, the test result, and the attribution line from the
-     session instructions). Report the URL.
+     (title naming the story, body with a summary, the commands that were run and their result, a statement that full
+     regression runs outside the plugin and is not part of this stage, and the attribution line from the session
+     instructions). Report the URL.
    As soon as the pull request exists, **update the story on the server** (you or the dev, but it must happen before step 7):
    - `$DP link-pr ID <url>` to attach the pull request to the story (a story keeps a list of PR links);
-   - `$DP comment ID "<text>"` with the testing result: branch, commit, the commands run and their result, failures found and
-     how they were fixed (flag any changed test and why), and the PR URL.
+   - `$DP comment ID "<text>"` with the testing result: branch, commit, the commands that were run and their result, a
+     statement that full regression runs outside the plugin and is not part of this stage, failures found and how they
+     were fixed (flag any changed test and why), and the PR URL.
    If `link-pr` is refused, report the server's message. If `gh` is not available or not authenticated, or the push is
    refused, stop: report the problem, leave the story in `testing`, and tell the user what to run.
 7. **Hand over.** `$DP move ID pr_review --reason "Tests pass; pull request <url>"`. If the server refuses, report its

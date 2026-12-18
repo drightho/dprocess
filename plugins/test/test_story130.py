@@ -17,7 +17,6 @@ import unittest
 from harness import ROOT
 
 SKILL = os.path.join(ROOT, "plugins", "dprocess", "skills", "implement-story", "SKILL.md")
-TEST_STORY = os.path.join(ROOT, "plugins", "dprocess", "skills", "test-story", "SKILL.md")
 PLUGIN_JSON = os.path.join(ROOT, "plugins", "dprocess", ".claude-plugin", "plugin.json")
 README = os.path.join(ROOT, "README.md")
 CLAUDE_MD = os.path.join(ROOT, "CLAUDE.md")
@@ -228,10 +227,9 @@ class VersionTest(unittest.TestCase):  # AC7
 
 
 class GuardTest(unittest.TestCase):  # guards: must stay as they are
-    def test_test_story_still_runs_make_check(self):
-        # /dprocess:test-story is NOT changed by this story.
-        self.assertTrue(has(r"make check", read(TEST_STORY)), "test-story no longer mentions make check")
-
+    # Story 131 changes test-story's SKILL.md, so the guard that lived here — "test-story still
+    # runs make check" — is removed: test_story131.py now pins that the `make check` runs and the
+    # whole-suite judgement wording are gone from its steps 3 and 6.
     def test_dev_still_runs_gen_api_guard(self):
         self.assertIn("make gen-api", step(read(SKILL), 4))
 

@@ -6,6 +6,9 @@
   dptest.py update ID [--description D] [--acceptance-criteria A]
                                         change fields (only the ones given; "@file" reads a file)
   dptest.py comment ID TEXT             add a comment to the story (TEXT or @file): test results, failures
+  dptest.py comments ID [--heading "H"]
+                                        the story's comments oldest first; --heading prints the latest
+                                        comment whose first line is the heading "H" (body verbatim)
   dptest.py link-pr ID URL              link a GitHub pull request to the story
   dptest.py history ID                  the story's state history
   dptest.py find TEXT                   stories whose name contains TEXT (case-insensitive); "" lists all
@@ -181,6 +184,35 @@ def cmd_comment(args):
     print(f"comment added to story #{args.id}")
 
 
+def heading_of(body):
+    """A comment's heading: its first line with leading '#' characters and whitespace removed and
+    trailing whitespace stripped, so "# New tests" and "New tests" both read as "New tests"."""
+    lines = body.splitlines()
+    if not lines:
+        return ""
+    return lines[0].strip().lstrip("#").strip()
+
+
+def cmd_comments(args):
+    comments = call("GET", f"/stories/{args.id}/comments")
+    if args.heading is None:
+        if not comments:
+            print("no comments")
+            return
+        for c in comments:
+            print(f"#{c['id']} {c['author']} ({c['created_at']}):")
+            print(c["body"])
+        return
+    latest = None
+    for c in comments:  # the list is oldest first, so the last match is the latest
+        if heading_of(c["body"]) == args.heading:
+            latest = c
+    if latest is None:
+        print(f'no comment with heading "{args.heading}"')
+        return
+    print(latest["body"])
+
+
 def cmd_history(args):
     for h in call("GET", f"/stories/{args.id}/history"):
         print(f"{h['at']}  {h['from_state']:>14} -> {h['to_state']:<14} {h['actor'] or '-'}: {h['reason']}")
@@ -207,6 +239,7 @@ def main():
     a = sub.add_parser("move"); a.add_argument("id", type=int); a.add_argument("state"); a.add_argument("--reason"); a.set_defaults(fn=cmd_move)
     a = sub.add_parser("link-pr"); a.add_argument("id", type=int); a.add_argument("url"); a.set_defaults(fn=cmd_link_pr)
     a = sub.add_parser("comment"); a.add_argument("id", type=int); a.add_argument("text"); a.set_defaults(fn=cmd_comment)
+    a = sub.add_parser("comments"); a.add_argument("id", type=int); a.add_argument("--heading"); a.set_defaults(fn=cmd_comments)
     a = sub.add_parser("history"); a.add_argument("id", type=int); a.set_defaults(fn=cmd_history)
     a = sub.add_parser("find"); a.add_argument("text"); a.set_defaults(fn=cmd_find)
     a = sub.add_parser("update"); a.add_argument("id", type=int)
