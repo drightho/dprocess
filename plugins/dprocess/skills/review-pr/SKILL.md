@@ -1,13 +1,14 @@
 ---
 name: review-pr
-description: Review the pull request of a story that is in pr_review, merge it if it implements the story, otherwise send the story back to design. Use when the user says "review the PR of story 90", "review pr for story 90" or "merge story 90" (or /review-pr 90). Runs only on stories in the pr_review state that have a pull request link. Starts an interviewee subagent (same configuration as you, high reasoning effort) and an interviewer subagent (fresh-eyes, low effort). The interviewer compares the PR with the story on the DProcess server and questions the interviewee about every conflict. If both approve, the PR is merged and the story moves to finished; if they cannot agree, the interviewee documents the findings on the PR and the story moves back to design.
+description: Review the pull request of a story that is in pr_review, merge it if it implements the story and the finish gate is met, otherwise send the story back to design. Use when the user says "review the PR of story 90", "review pr for story 90" or "merge story 90" (or /review-pr 90). Runs only on stories in the pr_review state that have a pull request link. It is a reading review of the story against the diff, and no tests are run. Starts an interviewee subagent (same configuration as you, high reasoning effort) and an interviewer subagent (fresh-eyes, low effort). The interviewer compares the PR with the story on the DProcess server and questions the interviewee about every conflict. If both approve, the finish gate is checked first, and the PR is merged and the story moves to finished only when the gate is met (otherwise nothing is merged and the story stays in pr_review). If they cannot agree, the interviewee documents the findings on the PR and the story moves back to design.
 argument-hint: <story-id or name>
 ---
 
 # Review the pull request of a DProcess story
 
 `/dprocess:test-story` leaves a story in `pr_review` with a pull request linked to it. This skill decides whether that
-pull request really implements the story. You (the parent) orchestrate and relay; the subagents cannot message each other.
+pull request really implements the story. It is a reading review of the story against the diff: **no tests are run**
+(neither by the subagents nor by you). You (the parent) orchestrate and relay; the subagents cannot message each other.
 
 | Role | Agent | Effort | Does |
 |------|-------|--------|------|
@@ -26,6 +27,7 @@ The files of this skill live in `${CLAUDE_SKILL_DIR}`. If the path below still s
 DP="python3 ${CLAUDE_SKILL_DIR}/scripts/dprpreview.py"
 $DP find "landing"                     # find a story by name
 $DP show 90                            # detail, pull request links and preflight (read it fully)
+$DP can-finish ID                      # can the story move to finished now? (the finish gate, checked before merging)
 $DP comment 90 "text or @file"         # record the review result on the story
 $DP move 90 finished --reason "..."    # the server enforces the rules and explains refusals
 $DP history 90
@@ -56,15 +58,17 @@ the database file. Never cancel the story or skip a state; the only moves this s
    override**. Its prompt: the story id, the PR URL and the helper line; its role (it speaks for the design and the
    implementation: answer the interviewer's questions from the story, the repository, `CLAUDE.md`, `README.md`, the
    OpenAPI spec, the PR and its memory; where it does not know or the PR really does not do what the story asks, say so
-   plainly instead of defending it); and the rules: **do not merge, comment on the PR or change the story yet**, and
-   do not check the PR out in the user's working tree (use `gh pr diff` / `gh pr view`, or a separate worktree).
+   plainly instead of defending it); and the rules: **do not merge, comment on the PR, change the story or run tests
+   yet** (this skill runs no tests: it is a reading review of the story against the diff), and do not check the PR out
+   in the user's working tree (use `gh pr diff` / `gh pr view`, or a separate worktree).
    Ask it to reply "ready" once it has read the story and the PR.
 4. **Start the interviewer** with the Agent tool: `subagent_type: "dprocess:fresh-eyes"`, `effort: "low"`, **no `model`
    override**. Its prompt: the story id, the PR URL and the helper line; its role: read the story first (description,
    acceptance criteria, dependencies; `$DP show ID`), then the PR (`gh pr view --comments`, `gh pr diff`,
-   `gh pr checks`) and compare them. Look for: acceptance criteria the PR does not cover, behavior the story does not ask
+   `gh pr checks`) and compare them. `gh pr checks` is informational only: this repository has no CI, so empty checks
+   are normal and not a finding. Look for: acceptance criteria the PR does not cover, behavior the story does not ask
    for (scope creep), conflicts with the story's wording or with the rules in `CLAUDE.md`, spec/types out of step,
-   missing tests, failing checks. It changes nothing (no comments, no merge, no story changes). Reply format: either
+   missing tests. It changes nothing (no comments, no merge, no story changes). Reply format: either
    `QUESTIONS:` with a numbered list (each naming the story text and the PR code that conflict), or `APPROVE:` with a
    short summary of what it verified. Ask only what the story, the PR or the repository cannot answer by itself; no padding.
 5. **Run the interview.** Relay with SendMessage to the agent ids you got back:
@@ -78,16 +82,36 @@ the database file. Never cancel the story or skip a state; the only moves this s
      convergence, or when one holds a `REJECT:` after the other has seen its reasons. A question only the user can
      answer (an unclear requirement) goes to the user (AskUserQuestion) and the answer back to both; if the user cannot
      settle it, treat it as not agreed.
-6. **Both approve: merge.** In this order:
-   1. **Re-check** `gh pr view <url> --json state,mergeable,statusCheckRollup`. If checks fail or the PR is not
-      mergeable, that is a finding: go to step 7.
-   2. **Merge** it, using the repository's style (the history shows squash merges): `gh pr merge <url> --squash --delete-branch`. Do
+6. **Both approve: check the finish gate, then merge.** In this order:
+   1. **Re-check the PR:** `gh pr view <url> --json state,mergeable` (no `statusCheckRollup`: the repository has no
+      CI and checks are not part of this review).
+      - `state` is not `OPEN` (closed or merged in the meantime): stop, merge nothing, report it; the story stays in
+        `pr_review`.
+      - `mergeable` is `CONFLICTING`: that is a finding: go to step 7.
+      - `mergeable` is `UNKNOWN` (GitHub is still computing it): query again up to 3 times, waiting 5 s between tries;
+        if it is still `UNKNOWN`, hold the merge back: merge nothing, report it (step 8, outcome "held back"), the
+        story stays in `pr_review`, stay on `scratch/storyID`.
+      - `mergeable` is `MERGEABLE`: continue.
+   2. **Check the finish gate:** run `$DP can-finish ID`; it says whether the story can move to `finished` (story in
+      `pr_review`, epic `ready`, every dependency `finished`). Judge by its output, not by its exit code alone: exit 1
+      means both "cannot finish" and "the server is unreachable". If the helper says it cannot reach the server, stop
+      with its usual message (suggest `/dprocess:init`).
+      - The `Result:` line says the story can finish: continue.
+      - The gate is not met (`BLOCK` lines, `Result: BLOCKED`): this is **not** a finding: do not go to step 7, do not
+        move the story, merge nothing and post nothing on the PR. Instead:
+        - Post a story comment (`$DP comment ID "<text>"`): what both reviewers approved, that the PR was **not**
+          merged, and every unmet condition (the `BLOCK` lines).
+        - Report (step 8, outcome "held back") what the user has to do: finish the unfinished dependencies (e.g. with
+          `/dprocess:complete-story-lifecycle`), remove a cancelled dependency, move the epic to `ready`, and that
+          `/dprocess:review-pr ID` has to be run again (the review is repeated). The work stays on `scratch/storyID`;
+          the re-run starts there.
+   3. **Merge** it, using the repository's style (the history shows squash merges): `gh pr merge <url> --squash --delete-branch`. Do
       not use `--admin` and do not bypass protections. If the merge is refused, report the message, leave the story in
       `pr_review` and stop.
-   3. **After a successful merge:**
+   4. **After a successful merge:**
       - `$DP comment ID "<text>"`: the PR URL, the merge commit, and the review result (rounds, questions raised, how they were settled).
-      - `$DP move ID finished --reason "Pull request <url> reviewed and merged"`. If the server refuses (for example a
-        dependency is not finished), report its message, leave the story in `pr_review` and tell the user the PR is
+      - `$DP move ID finished --reason "Pull request <url> reviewed and merged"`. If the server still refuses the move
+        (the server is the authority), report its message, leave the story in `pr_review` and tell the user the PR is
         already merged.
       - Switch back to the branch you came from (usually `master`) and, if the tree is clean, `git pull --ff-only`.
 7. **No agreement: send it back.** Do **not** merge. Tell the interviewee to document the findings:
@@ -99,6 +123,8 @@ the database file. Never cancel the story or skip a state; the only moves this s
    Then `$DP move ID design --reason "PR review failed: <one line>, findings on <url>"`. If the server refuses, report its
    message and leave the story in `pr_review`. Stay on `scratch/storyID` (the implementer continues there); never close the PR or delete the branch.
 8. **Report** briefly: the PR and story, the number of rounds, the main questions and how they were settled, the verdict
-   of each side, and the outcome: merged and `finished` (with the merge commit), or findings posted and the story back in
-   `design`, or stopped (and why). When the story went back to design, say that `/dprocess:design-story` has already run
-   for it and the next step is `/dprocess:implement-story` once the findings are addressed.
+   of each side, and the outcome, one of four: merged and `finished` (with the merge commit); findings posted and the
+   story back in `design`; held back (not merged, with the reasons: the finish gate is not met, or `mergeable` stayed
+   `UNKNOWN`; the story stays in `pr_review`); or stopped (and why). When the story went back to design, say that
+   `/dprocess:design-story` has already run for it and the next step is `/dprocess:implement-story` once the findings
+   are addressed.
