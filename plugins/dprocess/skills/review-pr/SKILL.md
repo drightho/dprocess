@@ -8,7 +8,8 @@ argument-hint: <story-id or name>
 
 `/dprocess:test-story` leaves a story in `pr_review` with a pull request linked to it. This skill decides whether that
 pull request really implements the story. It is a reading review of the story against the diff: **no tests are run**
-(neither by the subagents nor by you). You (the parent) orchestrate and relay; the subagents cannot message each other.
+(neither by the interviewee, the interviewer, nor by you). You (the parent) orchestrate and relay;
+the subagents cannot message each other.
 
 | Role | Agent | Effort | Does |
 |------|-------|--------|------|
@@ -83,8 +84,7 @@ the database file. Never cancel the story or skip a state; the only moves this s
      answer (an unclear requirement) goes to the user (AskUserQuestion) and the answer back to both; if the user cannot
      settle it, treat it as not agreed.
 6. **Both approve: check the finish gate, then merge.** In this order:
-   1. **Re-check the PR:** `gh pr view <url> --json state,mergeable` (no `statusCheckRollup`: the repository has no
-      CI and checks are not part of this review).
+   1. **Re-check the PR:** `gh pr view <url> --json state,mergeable`.
       - `state` is not `OPEN` (closed or merged in the meantime): stop, merge nothing, report it; the story stays in
         `pr_review`.
       - `mergeable` is `CONFLICTING`: that is a finding: go to step 7.
@@ -97,7 +97,7 @@ the database file. Never cancel the story or skip a state; the only moves this s
       means both "cannot finish" and "the server is unreachable". If the helper says it cannot reach the server, stop
       with its usual message (suggest `/dprocess:init`).
       - The `Result:` line says the story can finish: continue.
-      - The gate is not met (`BLOCK` lines, `Result: BLOCKED`): this is **not** a finding: do not go to step 7, do not
+      - The gate is not met (`BLOCK` lines, `Result: BLOCKED`): this is not a finding: do not go to step 7, do not
         move the story, merge nothing and post nothing on the PR. Instead:
         - Post a story comment (`$DP comment ID "<text>"`): what both reviewers approved, that the PR was **not**
           merged, and every unmet condition (the `BLOCK` lines).
