@@ -1,6 +1,6 @@
 ---
 name: implement-story
-description: Implement a story whose design is done. Use when the user says "implement story 80", "work on story #80" or "do story 80" (or /implement-story 80). Runs only on stories in the design state, the state /dprocess:design-story leaves them in. Switches to the story's design branch (scratch/story80-design), renames it to scratch/story80, moves the story to implementation, and runs two subagents, a dev who writes the implementation without seeing the tests and a tester who wrote them and answers the dev's questions. When the code is committed the story moves to ready_for_testing.
+description: Implement a story whose design is done. Use when the user says "implement story 80", "work on story #80" or "do story 80" (or /implement-story 80). Runs only on stories in the design state, the state /dprocess:design-story leaves them in. Switches to the story's design branch (scratch/story80-design), renames it to scratch/story80, moves the story to implementation, and runs two subagents, a dev who writes the implementation without seeing the tests and a tester who wrote them and answers the dev's questions. Runs no tests, only build, vet and typecheck. When the code is committed the story moves to ready_for_testing.
 argument-hint: <story-id or name>
 ---
 
@@ -73,8 +73,10 @@ the database file. Never move a story backwards, cancel it, or skip a state.
      `scratch/storyID-dev`. Read the story (`$DP show ID`), `CLAUDE.md`, `README.md` and the code you need. You do
      not have the tests and must not look for them (see step 3). Follow the repository conventions; for API changes
      update `api/openapi.yaml` and run `make gen-api`; schema changes are new numbered migrations. Do not add features
-     beyond the story. Check your work as far as you can without the tests (build, `go vet`, `make check` for the
-     existing suite, your own quick checks). Do not write the story's tests. If anything in the story is unclear, **stop
+     beyond the story. This skill runs no tests. Before committing, verify without them: `go build ./...` and
+     `go vet ./...`, plus `cd web && npm run typecheck` when the change touches `web/`, and `make gen-api` when
+     `api/openapi.yaml` changed (a generation step, commit the generated types). Do not write the story's tests. If
+     anything in the story is unclear, **stop
      and send me the question** instead of guessing. When done, commit in `$WT` (clear message, attribution trailer
      from the session instructions) and report what you built and what you assumed.
 5. **Questions.** A question from the dev goes to the tester (relay it; relay the answer back, verbatim apart from
@@ -86,11 +88,15 @@ the database file. Never move a story backwards, cancel it, or skip a state.
    - `git diff --name-only HIDE scratch/storyID-dev` must not list any test file; if it does, send the dev back.
    - Bring the commits over: `git switch scratch/storyID` (already there) and `git cherry-pick HIDE..scratch/storyID-dev`.
    - Remove the temporary worktree and branch: `git worktree remove "$WT"` and `git branch -D scratch/storyID-dev`.
-   - Build it: `go build ./...` (and the web build or typecheck if the web changed). A build failure goes back to the dev
-     (recreate the worktree if needed). Then run `make check` with the tests and keep the output: failures are
-     **not** a reason to stop, finding them is what testing is for, but report them exactly.
+   - Check it, running the same commands as the dev did, **again** after the cherry-pick (the design tests are back on
+     the branch at that point, so `go vet ./...` also type-checks them): `go build ./...` and `go vet ./...`, plus
+     `cd web && npm run typecheck` when the change touches `web/`. A failure goes back to the dev (recreate the
+     worktree if needed). A `go vet` failure caused by a mismatch between the implementation and a test's signature
+     counts as a build failure; relay it to the dev as a prose description of the compile error, never with test code
+     and no file or line positions, because the dev must not see the tests.
 7. **Hand over.** Tell the dev to run `$DP move ID ready_for_testing --reason "Implemented on scratch/storyID; commit <sha>"`.
    If the server refuses, report its message and leave the story in `implementation`.
 8. **Report** briefly: the branch and commits, what the dev built and assumed, the questions asked (and who answered,
-   including the ones you put to the user), the real `make check` result with the failing tests if any, and the story's
-   new state. Say that the branch is local and nothing was pushed, and that testing, the pull request and the merge are separate steps.
+   including the ones you put to the user), the result of the build, vet and typecheck (with the errors if any), and
+   the story's new state. Say that the branch is local and nothing was pushed, that this skill runs no tests, and that
+   testing, the pull request and the merge are separate steps.
