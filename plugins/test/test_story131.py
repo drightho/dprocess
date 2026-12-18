@@ -391,10 +391,12 @@ class DocstringTest(unittest.TestCase):
     """Scope: the new command also belongs in the helper's usage docstring."""
 
     def test_usage_docstring_lists_the_comments_command(self):
+        # The bare word "comments" already occurs in the docstring ("Moves and comments are
+        # recorded..."); the pin is on a usage line in the docstring's `dptest.py <cmd> ...` form.
         doc = ast.get_docstring(ast.parse(read(DPTEST))) or ""
-        self.assertRegex(doc, r"\bcomments\b",
+        self.assertRegex(doc, r"(?m)^\s*dptest\.py comments\b",
                          "story 131: the new `comments` command belongs in dptest.py's usage "
-                         "docstring too")
+                         "docstring too (a `dptest.py comments ...` line)")
 
 
 if __name__ == "__main__":
