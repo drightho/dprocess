@@ -144,7 +144,8 @@ Errors are returned as `application/problem+json` documents (`title`, `status`, 
 ```sh
 make test       # Go: go vet + go test
 make web-test   # web: typecheck + vitest
-make check      # everything, plus a check that the generated API types match the spec
+make plugin-test # plugin helper scripts: python3 -m unittest discover -s plugins/test (needs Go and Python 3.12+)
+make check      # everything (including plugin-test), plus a check that the generated API types match the spec
 make dev-web    # Vite dev server with hot reload; proxies /api to a server on 127.0.0.1:8080
 make gen-api    # regenerate web/src/api/schema.d.ts after editing api/openapi.yaml
 ```
@@ -168,6 +169,8 @@ DProcess ships a [Claude Code](https://code.claude.com) plugin, `dprocess`: a su
 | `/dprocess:design-story` | "design story 50" | Only for stories in `review`. On a scratch branch (`scratch/story50-design`) a dev (fresh-eyes), a tester and a requirements engineer acting as the customer's voice agree on the design by writing the tests first; the dev and the requirements engineer review them, and the story then moves to `design`. |
 
 More skills will be added to the same plugin.
+
+The plugin's tests are in `plugins/test/`, outside the plugin folder so they are not shipped. They use only the Python standard library: a harness builds and starts a real DProcess server (no web UI needed) once per run and runs the helper scripts against it. Run them with `make plugin-test` (needs Go and Python 3.12+); `make check` includes them.
 
 ### Install
 
