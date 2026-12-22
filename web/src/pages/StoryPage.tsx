@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, ApiError, unwrap } from "../api/client";
 import DependencySection from "../components/DependencySection";
 import HistoryList from "../components/HistoryList";
+import Markdown from "../components/Markdown";
 import NotFoundNotice from "../components/NotFoundNotice";
 import PullRequestSection from "../components/PullRequestSection";
 import StateBadge from "../components/StateBadge";
@@ -91,9 +92,9 @@ export default function StoryPage() {
           <p className="meta">Story #{s.id}</p>
           <dl className="fields">
             <dt>Description</dt>
-            <dd>{s.description || <span className="empty">No description.</span>}</dd>
+            <dd>{s.description ? <Markdown text={s.description} /> : <span className="empty">No description.</span>}</dd>
             <dt>Acceptance criteria</dt>
-            <dd>{s.acceptance_criteria || <span className="empty">None recorded.</span>}</dd>
+            <dd>{s.acceptance_criteria ? <Markdown text={s.acceptance_criteria} /> : <span className="empty">None recorded.</span>}</dd>
             <dt>Assignee</dt>
             <dd>{s.assignee || <span className="empty">unassigned</span>}</dd>
             <dt>Estimate</dt>

@@ -317,3 +317,27 @@ describe("GitHub status sync panel on the landing page", () => {
     expect(within(screen.getByRole("region", { name: "GitHub status sync" })).getByRole("switch")).toBe(sw);
   });
 });
+
+describe("landing page Markdown", () => {
+  const description = "**raw** [x](https://example.com)";
+
+  // Regression guard: passes before the feature too.
+  it("shows recently visited descriptions as raw text", async () => {
+    mockApi({ "/api/v1/projects": [project({ id: 1, name: "Alpha", description })] });
+    seed([{ id: 1, name: "Alpha", visitedAt: at(1) }]);
+    renderLanding();
+    expect(await screen.findByText(description)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "x" })).toBeNull();
+  });
+
+  // Regression guard: passes before the feature too.
+  it("shows search result descriptions as raw text", async () => {
+    mockApi({ "/api/v1/projects": [project({ id: 1, name: "Twin", description }), project({ id: 2, name: "Twin" })] });
+    renderLanding();
+    await screen.findByText(/No recently visited projects yet/);
+    search("Twin");
+    const status = await screen.findByRole("status");
+    expect(within(status).getByText(description)).toBeTruthy();
+    expect(within(status).queryByRole("link", { name: "x" })).toBeNull();
+  });
+});

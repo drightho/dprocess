@@ -181,6 +181,25 @@ textarea { min-height: 4.5rem; }
 .fields { margin: 1rem 0; }
 .fields dt { font-weight: 600; margin-top: 0.75rem; }
 .fields dd { margin: 0.15rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Rendered Markdown. It resets the pre-wrap of .fields dd; code blocks keep their own. */
+div.meta { margin: 0.85rem 0; }
+.markdown { white-space: normal; overflow-wrap: anywhere; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown :is(p, ul, ol, pre, blockquote, .table-scroll) { margin-block: 0.5rem; }
+.markdown :is(ul, ol) { padding-left: 1.5rem; }
+.markdown .contains-task-list { list-style: none; }
+.markdown :is(h3, h4, h5, h6) { margin: 0.75rem 0 0.35rem; font-size: 1em; line-height: 1.3; }
+.markdown h3 { font-size: 1.2em; }
+.markdown h4 { font-size: 1.1em; }
+.markdown blockquote { margin-inline: 0; padding-left: 0.75rem; border-left: 3px solid var(--border); color: var(--muted); }
+.markdown code { background: var(--surface); border-radius: 4px; padding: 0.1em 0.25em; }
+.markdown pre { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.75rem; }
+.markdown pre code { padding: 0; }
+.table-scroll { overflow-x: auto; }
+/* "anywhere" would squeeze columns to a letter each instead of letting a wide table scroll. */
+.markdown table { border-collapse: collapse; overflow-wrap: normal; }
+.markdown :is(th, td) { border: 1px solid var(--border); padding: 0.25rem 0.5rem; }
 .refs { list-style: none; padding: 0; margin: 0 0 0.5rem; display: grid; gap: 0.35rem; }
 h3.sub { font-size: 1rem; margin: 0.75rem 0 0.35rem; }
 

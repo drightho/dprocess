@@ -151,3 +151,13 @@ describe("CommentThread", () => {
     await waitFor(() => expect(posts).toHaveLength(1));
   });
 });
+
+describe("CommentThread Markdown", () => {
+  // Regression guard: passes before the feature too.
+  it("shows comments as raw text", async () => {
+    server("story", [comment({ id: 1, body: "# not a heading, **raw**" })]);
+    renderThread();
+    expect(await screen.findByText("# not a heading, **raw**")).toBeTruthy();
+    expect(screen.queryByRole("heading")).toBeNull();
+  });
+});
