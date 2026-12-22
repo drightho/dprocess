@@ -93,7 +93,7 @@ describe("Markdown raw HTML", () => {
     const c = md("# T\n\n<section>\nhello\n</section>\n\n<!-- hidden note -->\n\n<img src=x onerror=alert(1)>");
     expect(texts(c, "h3")).toEqual(["T"]);
     expect(c.querySelector("section, img")).toBeNull();
-    expect(c.querySelector("br")).toBeTruthy();
+    expect(all(c, "br")).toHaveLength(2);
     for (const literal of ["<section>", "hello", "</section>", "<!-- hidden note -->", "<img src=x onerror=alert(1)>"]) {
       expect(shown(c)).toContain(literal);
     }
