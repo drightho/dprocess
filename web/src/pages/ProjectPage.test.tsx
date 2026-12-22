@@ -1054,3 +1054,26 @@ describe("ProjectPage board: lane cap", () => {
     });
   });
 });
+
+describe("ProjectPage Markdown", () => {
+  const open = async (description: string) => {
+    mockApi({ ...fullRoutes, "/api/v1/projects/1": { ...project, description } });
+    renderAt("/projects/1");
+    return screen.findByRole("heading", { name: "Alpha" });
+  };
+
+  it("renders the project description as Markdown", async () => {
+    await open("## Goal\n\nShip **it**");
+    expect(screen.getByRole("heading", { level: 4, name: "Goal" })).toBeTruthy();
+    expect(screen.getByText("it").tagName).toBe("STRONG");
+  });
+
+  // Regression guard: passes before the feature too.
+  it("shows nothing for an empty description", async () => {
+    const title = await open("");
+    const repoForm = screen.getByRole("form", { name: "GitHub repository" });
+    let shown = "";
+    for (let el = title.nextElementSibling!; el !== repoForm; el = el.nextElementSibling!) shown += el.textContent;
+    expect(shown).toBe("");
+  });
+});

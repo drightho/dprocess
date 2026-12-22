@@ -925,3 +925,51 @@ describe("StoryPage issues", () => {
     expect(screen.queryByLabelText(/GitHub status/)).toBeNull();
   });
 });
+
+describe("StoryPage Markdown", () => {
+  const field = (name: string) => screen.getByText(name, { selector: "dt" }).nextElementSibling!;
+  const source = "## Plan\n\n- [x] **done**\n";
+
+  it("renders the description as Markdown", async () => {
+    setup({ story: { description: source } });
+    renderAt();
+    await loaded();
+    expect(field("Description").querySelector("h4")?.textContent).toBe("Plan");
+    expect(field("Description").querySelector("li strong")?.textContent).toBe("done");
+  });
+
+  it("renders the acceptance criteria as Markdown", async () => {
+    setup({ story: { acceptance_criteria: "1. it **works**" } });
+    renderAt();
+    await loaded();
+    expect(field("Acceptance criteria").querySelector("ol > li strong")?.textContent).toBe("works");
+  });
+
+  for (const state of ["finished", "cancelled"] as const) {
+    it(`renders Markdown on a ${state} story, which stays read-only`, async () => {
+      setup({ story: { state, description: source, acceptance_criteria: "**ok**" } });
+      renderAt();
+      await loaded();
+      expect(field("Description").querySelector("h4")?.textContent).toBe("Plan");
+      expect((field("Description").querySelector('input[type="checkbox"]') as HTMLInputElement).disabled).toBe(true);
+      expect(field("Acceptance criteria").querySelector("strong")?.textContent).toBe("ok");
+      expect(button("Edit story")).toBeNull();
+    });
+  }
+
+  // Regression guard: passes before the feature too.
+  it("edits the raw source and saves it unchanged", async () => {
+    const description = "# Title\n\n- a  \n**b** <id> ~50~\n";
+    const acceptance_criteria = "1. `x`\n2. [y](page.md)\n";
+    const { w } = setup({ story: { description, acceptance_criteria } });
+    renderAt();
+    await loaded();
+    fireEvent.click(button("Edit story")!);
+    const form = screen.getByRole("form", { name: "Edit story" });
+    expect((within(form).getByLabelText("Description") as HTMLTextAreaElement).value).toBe(description);
+    expect((within(form).getByLabelText("Acceptance criteria") as HTMLTextAreaElement).value).toBe(acceptance_criteria);
+    fireEvent.click(within(form).getByRole("button", { name: "Save story" }));
+    await waitFor(() => expect(w.patches).toHaveLength(1));
+    expect(w.patches[0]).toMatchObject({ description, acceptance_criteria });
+  });
+});

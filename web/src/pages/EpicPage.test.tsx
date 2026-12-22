@@ -599,3 +599,39 @@ describe("EpicPage tags and comments", () => {
     }
   });
 });
+
+describe("EpicPage Markdown", () => {
+  const loadedEpic = async (description: string) => {
+    const server = setup();
+    server.w.epic.description = description;
+    renderAt();
+    await screen.findByRole("heading", { name: "Auth" });
+    return server;
+  };
+
+  it("renders the epic description as Markdown", async () => {
+    await loadedEpic("## Goal\n\nSign in **safely**");
+    expect(screen.getByRole("heading", { level: 4, name: "Goal" })).toBeTruthy();
+    expect(screen.getByText("safely").tagName).toBe("STRONG");
+  });
+
+  // Regression guard: passes before the feature too.
+  it("shows nothing for an empty description", async () => {
+    await loadedEpic("");
+    let shown = "";
+    for (let el = document.querySelector(".title")!.nextElementSibling!; el.tagName !== "H2"; el = el.nextElementSibling!) {
+      shown += el.textContent;
+    }
+    expect(shown).toBe("");
+  });
+
+  // Regression guard: passes before the feature too.
+  it("edits the raw source and saves it unchanged", async () => {
+    const description = "# Title\n\n- a  \n**b** <id>\n";
+    const { w } = await loadedEpic(description);
+    fireEvent.click(screen.getByRole("button", { name: "Edit epic" }));
+    expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe(description);
+    fireEvent.click(screen.getByRole("button", { name: "Save epic" }));
+    await waitFor(() => expect(w.writes).toEqual([{ method: "PATCH", path: "/epics/1", body: { name: "Auth", description } }]));
+  });
+});

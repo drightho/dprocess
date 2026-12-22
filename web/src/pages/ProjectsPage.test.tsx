@@ -45,3 +45,13 @@ describe("ProjectsPage (all projects)", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("database is on fire");
   });
 });
+
+describe("ProjectsPage Markdown", () => {
+  // Regression guard: passes before the feature too.
+  it("shows list previews of descriptions as raw text", async () => {
+    mockApi({ "/api/v1/projects": [project({ id: 1, name: "Alpha", description: "**raw** [x](https://example.com)" })] });
+    renderPage();
+    expect(await screen.findByText("**raw** [x](https://example.com)")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "x" })).toBeNull();
+  });
+});
