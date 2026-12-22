@@ -5,6 +5,7 @@ import { api, ApiError, unwrap } from "../api/client";
 import CommentThread from "../components/CommentThread";
 import EpicForm from "../components/EpicForm";
 import HistoryList from "../components/HistoryList";
+import Markdown from "../components/Markdown";
 import NotFoundNotice from "../components/NotFoundNotice";
 import StateBadge from "../components/StateBadge";
 import StoryCard from "../components/StoryCard";
@@ -90,7 +91,11 @@ export default function EpicPage() {
               Edit epic
             </button>
           </div>
-          {e.description && <p className="meta">{e.description}</p>}
+          {e.description && (
+            <div className="meta">
+              <Markdown text={e.description} />
+            </div>
+          )}
         </>
       )}
 
